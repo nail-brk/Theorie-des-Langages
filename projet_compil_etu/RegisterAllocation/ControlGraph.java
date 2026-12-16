@@ -30,7 +30,7 @@ public class ControlGraph {
         HashMap<String, Instruction> labelMap = new HashMap<>();
         for(Instruction instruction : instructions){
             ctrlGraph.addVertex(instruction);
-            if(instruction.getLabel() != null){
+            if(instruction.getLabel() != null && !instruction.getLabel().isEmpty()){
                 labelMap.put(instruction.getLabel(), instruction);
             }
         }
@@ -49,18 +49,18 @@ public class ControlGraph {
                     // On ne se sert pas de la prochaine instruction (nextInst) et on va directement à l'instruction cible du Jump
                     Instruction targetInst = labelMap.get(jumpCall.getAddress());
                     if (targetInst != null) {
-                        ctrlGraph.addEdge(targetInst, targetInst);
+                        addEdge(currentInst, targetInst);
                     }
                 }
                 // Si c'est un Call, on passe directement à la prochaine instruction (on ne créé pas d'arrête avec la fonction qui est Call)
                 else{
-                    if(nextInst == null){
-                        ctrlGraph.addEdge(currentInst, nextInst);
+                    if(nextInst != null){
+                        addEdge(currentInst, nextInst);
                     }
                 }
             }
             // Si c'est un Jump avec condition
-            if(currentInst instanceof CondJump){
+            else if(currentInst instanceof CondJump){
                 CondJump condJump = (CondJump) currentInst;
                 // On ajoute l'instruction suivante dans le programme (se trouvant juste après le Jump)
                 if(nextInst != null){
@@ -69,7 +69,7 @@ public class ControlGraph {
                 // On ajoute l'instruction se trouvant à la destination cible du Jump
                 Instruction targetInst = labelMap.get(condJump.getAddress());
                 if (targetInst != null) {
-                    ctrlGraph.addEdge(targetInst, targetInst);
+                    addEdge(currentInst, targetInst);
                 }
             }
             // Si c'est un Ret ou un Stop
@@ -79,9 +79,9 @@ public class ControlGraph {
             }
             // Si c'est Mem, IO, UAL ou UALi
             else{
-                if(nextInst == null){
+                if(nextInst != null ){
                     // On ajoute simplement l'instruction à la suite
-                    ctrlGraph.addEdge(currentInst, nextInst);
+                    addEdge(currentInst, nextInst);
                 }
             }
         }
