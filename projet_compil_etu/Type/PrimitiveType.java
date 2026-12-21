@@ -1,5 +1,6 @@
 package Type;
 import java.util.Map;
+import java.util.HashMap;
 
 public  class PrimitiveType extends Type {
     private Type.Base type; 
@@ -22,32 +23,54 @@ public  class PrimitiveType extends Type {
 
     @Override
     public Map<UnknownType, Type> unify(Type t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'unify'");
+        if(t instanceof UnknownType){
+            return t.unify(this);
+        }
+        else if(this.equals(t)){
+            return new HashMap <>();
+        }
+        else{
+            return null;
+        }
     }
 
     @Override
     public Type substitute(UnknownType v, Type t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'substitute'");
+        return this;
     }
 
     @Override
     public boolean contains(UnknownType v) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'contains'");
+        return false;
     }
 
     @Override
     public boolean equals(Object t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'equals'");
+        if(t instanceof PrimitiveType){
+            PrimitiveType x = (PrimitiveType) t;
+            if(this.type == x.type){
+                return true;
+            }
+            else{
+                return false;
+            }
+        }
+        else{
+            return false;
+        }
     }
 
     @Override
     public String toString() {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'toString'");
+        if(this.type == Type.Base.INT){
+            return "int";
+        }
+        else{
+            return "bool";
+        }
     }
 
 }
+
+
+
