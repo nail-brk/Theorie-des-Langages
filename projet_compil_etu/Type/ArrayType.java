@@ -67,4 +67,3 @@ public class ArrayType extends Type{
     }
 }
  
-int[].substitue(A, bool)
