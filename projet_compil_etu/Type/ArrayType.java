@@ -22,8 +22,16 @@ public class ArrayType extends Type{
 
     @Override
     public Map<UnknownType, Type> unify(Type t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'unify'");
+        if ( t instanceof ArrayType){
+            ArrayType x = (ArrayType) t;
+            return this.tabType.unify(x.tabType);    
+        }
+        else if (t instanceof UnknownType){
+            return t.unify(this);
+        }
+        else{
+            return null;
+        }
     }
 
     @Override
