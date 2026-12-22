@@ -27,7 +27,7 @@ public  class PrimitiveType extends Type {
             return t.unify(this);
         }
         else if(this.equals(t)){
-            return new HashMap <>();
+            return new HashMap <>(); //{}
         }
         else{
             return null;

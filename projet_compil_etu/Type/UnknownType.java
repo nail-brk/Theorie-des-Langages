@@ -1,5 +1,7 @@
 package Type;
 import java.util.Map;
+import java.util.HashMap;
+
 
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTree;
@@ -72,32 +74,79 @@ public class UnknownType extends Type {
 
     @Override
     public Map<UnknownType, Type> unify(Type t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'unify'");
+        Map<UnknownType, Type> res = new HashMap <>(); //{}
+        if(t instanceof PrimitiveType){
+            res.put(this,t); //{this = t}
+            return res;
+        }
+        else if(t instanceof ArrayType || t instanceof FunctionType){
+            // si A unify avec A[], on renvoie null car A[] contient A
+            // si A unify avec function int -> A on renvoie null
+            if(t.contains(this)){
+                return null;
+            }
+            else{
+                res.put(this,t); //{this = t}
+                return res;
+            }
+        }
+        else if(t instanceof UnknownType){
+            if(this.equals(t)){
+                return res; //{}
+            }
+            else{
+                res.put(this,t); //{this = t}
+                return res;
+            }
+        }
+        else{
+            return null;
+        }
+        
     }
 
     @Override
     public Type substitute(UnknownType v, Type t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'substitute'");
+        if(this.contains(v)){
+            return t;
+        }
+        else{
+            return this;
+        }
     }
 
     @Override
     public boolean contains(UnknownType v) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'contains'");
+        // ou if(this.equals(v)) mais plus clair pour nous de tout ecrire
+        if(this.varName.equals(v.varName) && this.varIndex == v.varIndex){
+            return true;
+        }
+        else{
+            return false;
+        }
     }
 
     @Override
     public boolean equals(Object t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'equals'");
+        if(t instanceof UnknownType){
+            UnknownType x = (UnknownType) t;
+            //appel le equals de la classe String que on a pas a faire, == compare en memoire 
+            //donc deux string ecrits pareils sont dans des mem diff  
+            if(this.varName.equals(x.varName) && this.varIndex == x.varIndex){
+                return true;
+            }
+            else{
+                return false;
+            }
+        }
+        else{
+            return false;
+        }
     }
 
     @Override
     public String toString() {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'toString'");
+        return "nom: " + this.varName + ", Index: " + this.varIndex ;
     }
 
     
