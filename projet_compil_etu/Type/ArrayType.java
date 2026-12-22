@@ -28,27 +28,35 @@ public class ArrayType extends Type{
 
     @Override
     public Type substitute(UnknownType v, Type t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'substitute'");
+        return new ArrayType (this.tabType.substitute(v, t));
     }
 
     @Override
+    
     public boolean contains(UnknownType v) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'contains'");
+        return this.tabType.contains(v);
     }
 
     @Override
     public boolean equals(Object t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'equals'");
+        if ( t instanceof ArrayType){
+            ArrayType x = (ArrayType) t;
+            if (x.tabType.equals(this.tabType)){
+                return true;
+            }
+            else{
+                return false;
+            }
+        }
+        else{
+            return false;
+        }
     }
 
     @Override
     public String toString() {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'toString'");
+        return this.tabType.toString() + "[]";
     }
-
-    
 }
+ 
+int[].substitue(A, bool)
