@@ -49,14 +49,38 @@ public class FunctionType extends Type {
 
     @Override
     public Type substitute(UnknownType v, Type t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'substitute'");
+        ArrayList<Type> nvliste = new ArrayList<>();
+        // je test si v est contenu dans toute ma fonction
+        if(this.contains(v) == false){
+            return this;
+        }
+        // v est contenu dans ma focntion
+        Type nvreturn = getReturnType().substitute(v,t);
+        for(int i= 0 ; i< this.getNbArgs() ; i++){
+            nvliste.add(getArgsType(i).substitute(v,t));
+        }
+
+        FunctionType nvfunction = new FunctionType(nvreturn , nvliste);
+        return nvfunction;
     }
 
     @Override
     public boolean contains(UnknownType v) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'contains'");
+        // le but voir quand une fonctions contient v , dans les parametre ou dans le resultat
+        //une boucle qui parcourt tout les args de la focntion
+        for(int i= 0 ; i< this.getNbArgs() ; i++){
+            // si l'arg contient v
+            if(getArgsType(i).contains(v)){
+                return true;
+            }
+
+        }
+        //on a test tout les elements sauf celui de la fin le retour
+        if(getReturnType().contains(v)){
+            return true;
+        }
+        return false;
+        
     }
 
     @Override
