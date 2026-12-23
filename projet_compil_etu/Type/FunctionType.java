@@ -43,8 +43,18 @@ public class FunctionType extends Type {
 
     @Override
     public Map<UnknownType, Type> unify(Type t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'unify'");
+        if(t instanceof UnknownType){
+            // ce cas est deje gerer dans la classe unkown
+            return t.unify(this);
+        }
+        else if(t instanceof PrimitiveType || t instanceof ArrayType ){
+            // si t est int bool ou tab impossible de unifier avec une fonction
+            return null;
+        }
+        else {
+            //le cas de t une fonction
+            //if(this.getNbArgs() == t)
+        }
     }
 
     @Override
@@ -85,14 +95,51 @@ public class FunctionType extends Type {
 
     @Override
     public boolean equals(Object t) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'equals'");
+        if(t instanceof FunctionType){
+            FunctionType test = (FunctionType) t;
+            // je transforme t en function puis je test l'egalité du nb d'argmunents 
+            //si il ne sont pas egaux je sais que les functions ne sont pas égales
+            if(this.getNbArgs() == test.getNbArgs()){
+                //si y'a le meme nb d'arg je test l'egalité des test retours
+                if(this.getReturnType().equals( test.getReturnType())){
+                    //si c'est la cas on test tout les arguments
+                    int i=0;
+                    while(i<this.getNbArgs() && this.getArgsType(i).equals(test.getArgsType(i))){
+                        i=i+1;
+                    }
+                    return (i==this.getNbArgs( ));
+                }
+                else{
+                    return false;
+                }
+            }
+            else{
+                return false;
+            }
+            
+        }
+        else {
+            return false;
+        }
     }
 
     @Override
     public String toString() {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'toString'");
+        String s = "";
+        s = s + "(";
+        //on ajoute tout les arguments
+        for(int i = 0; i<this.getNbArgs() ; i++){
+            if(i==0 ){
+                s = s + this.getArgsType(i) ;
+            }
+            else{
+                s = s + ", " + this.getArgsType(i) ;
+            }
+        }
+        s = s + ") -> ";
+
+        s = s + this.getReturnType();
+        return s;
     }
 
 }
