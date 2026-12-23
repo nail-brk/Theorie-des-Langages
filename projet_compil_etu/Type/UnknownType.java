@@ -79,7 +79,7 @@ public class UnknownType extends Type {
             res.put(this,t); //{this = t}
             return res;
         }
-        else if(t instanceof ArrayType || t instanceof FunctionType){
+        else if(t instanceof ArrayType){
             // si A unify avec A[], on renvoie null car A[] contient A
             // si A unify avec function int -> A on renvoie null
             if(t.contains(this)){
@@ -93,6 +93,15 @@ public class UnknownType extends Type {
         else if(t instanceof UnknownType){
             if(this.equals(t)){
                 return res; //{}
+            }
+            else{
+                res.put(this,t); //{this = t}
+                return res;
+            }
+        }
+        if(t instanceof FunctionType){
+            if(t.contains(this)){
+                return null;
             }
             else{
                 res.put(this,t); //{this = t}
