@@ -1,4 +1,22 @@
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import org.antlr.v4.runtime.*;
+import Asm.Program;
+
 public class Main {
-	public static void main(String[] args) {
-	}
-};
+    public static void main(String[] args) throws IOException {
+        String source = Files.readString(Path.of("input"), StandardCharsets.UTF_8);
+        grammarTCLLexer lexer = new grammarTCLLexer(CharStreams.fromString(source));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
+        grammarTCLParser parser = new grammarTCLParser(tokens);
+
+        grammarTCLParser.MainContext tree = parser.main();
+        CodeGenerator gen = new CodeGenerator(new HashMap<>());
+        Program prog = gen.visit(tree);
+
+        Files.writeString(Path.of("prog.asm"), prog.toString(), StandardCharsets.UTF_8);
+    }
+}
