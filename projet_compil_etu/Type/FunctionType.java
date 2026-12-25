@@ -1,6 +1,8 @@
 package Type;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.HashMap;
+
 
 public class FunctionType extends Type {
     private Type returnType;
@@ -56,22 +58,43 @@ public class FunctionType extends Type {
             //on a donc t une fonction donc on transforme pour utiliser les methodes dessus
             FunctionType fct = (FunctionType) t;
             if(this.getNbArgs() == fct.getNbArgs()){                
-                //on regarde le unify des retour
-                if(this.returnType.unify(fct.returnType) != null){
-                    //on rajoute le type de retour si il est pas null, donc si il est unifiable
-                    res.putAll(this.returnType.unify(fct.returnType));
 
-                    for(int i= 0; i< this.getNbArgs() ; i++){
-                        //on teste pour chaque
-                        if(this.getArgsType(i).unify(fct.getArgsType(i)) != null){
+                for(int i= 0; i< this.getNbArgs() ; i++){
+                    //on teste pour chaque argument
 
-                            res.putAll(this.getArgsType(i).unify(fct.getArgsType(i)));
-                        }
-                        else{
-                            //a partir de un cas qui n'est pas unifable on a null
-                            return null;
-                        }
+                    //on detail le type gauche et droite en regardant dans la liste de res , si les inconnu ne sont pas deja definit par un type
+                    //cela permet de gere le cas ou dans res on a deja A = int , si apres on a A unify de bool 
+                    //le subAll deja codé va dire que A = int et gauche va devenir int au lieu de rester A
+
+                    Type gauche = this.getArgsType(i).substituteAll(res);
+                    Type droite = fct.getArgsType(i).substituteAll(res);
+
+                    // on cree du coup u nv map qui permet de voir si on est capable de unifier les deux cotés
+                    Map<UnknownType, Type> partielle = gauche.unify(droite);
+
+                    if(partielle == null){
+                        // une paire n'est pas unifiable, donc les fonctions ne le sont pas
+                        return null;
                     }
+                    // si on peut les unifier en ayant en plus verifier que il n'etait pas deja definit auparavant
+                    res.putAll(partielle);
+                }
+                
+                //on test ensuite le type de retour
+                if(this.returnType.unify(fct.returnType) != null){
+                    //on test le type de retour si il est pas null, donc si il est unifiable
+
+                    //puis on fait la meme chose que precedement , pour voir si on a la possibilité de unifier ou pas
+                    //cela nous permet de verifier si le type de retour n a pas deja etait definit
+                    Type gauche = this.getReturnType().substituteAll(res);
+                    Type droite = fct.getReturnType().substituteAll(res);
+
+                    Map<UnknownType, Type> partielle = gauche.unify(droite);
+
+                    if(partielle == null){
+                        return null;
+                    }
+                    res.putAll(partielle);
                 }
                 else{
                     return null;
@@ -111,13 +134,13 @@ public class FunctionType extends Type {
         //une boucle qui parcourt tout les args de la focntion
         for(int i= 0 ; i< this.getNbArgs() ; i++){
             // si l'arg contient v
-            if(getArgsType(i).contains(v)){
+            if(this.getArgsType(i).contains(v)){
                 return true;
             }
 
         }
         //on a test tout les elements sauf celui de la fin le retour
-        if(getReturnType().contains(v)){
+        if(this.getReturnType().contains(v)){
             return true;
         }
         return false;
