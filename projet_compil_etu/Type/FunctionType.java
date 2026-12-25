@@ -43,6 +43,7 @@ public class FunctionType extends Type {
 
     @Override
     public Map<UnknownType, Type> unify(Type t) {
+        Map<UnknownType, Type> res = new HashMap <>(); //{}
         if(t instanceof UnknownType){
             // ce cas est deje gerer dans la classe unkown
             return t.unify(this);
@@ -52,22 +53,52 @@ public class FunctionType extends Type {
             return null;
         }
         else {
-            //le cas de t une fonction
-            //if(this.getNbArgs() == t)
+            //on a donc t une fonction donc on transforme pour utiliser les methodes dessus
+            FunctionType fct = (FunctionType) t;
+            if(this.getNbArgs() == fct.getNbArgs()){                
+                //on regarde le unify des retour
+                if(this.returnType.unify(fct.returnType) != null){
+                    //on rajoute le type de retour si il est pas null, donc si il est unifiable
+                    res.putAll(this.returnType.unify(fct.returnType));
+
+                    for(int i= 0; i< this.getNbArgs() ; i++){
+                        //on teste pour chaque
+                        if(this.getArgsType(i).unify(fct.getArgsType(i)) != null){
+
+                            res.putAll(this.getArgsType(i).unify(fct.getArgsType(i)));
+                        }
+                        else{
+                            //a partir de un cas qui n'est pas unifable on a null
+                            return null;
+                        }
+                    }
+                }
+                else{
+                    return null;
+                }
+                
+
+            }
+            else{
+                // pas le meme nb d'arguments
+                return null;
+            }
         }
+        return res;
     }
 
     @Override
     public Type substitute(UnknownType v, Type t) {
-        ArrayList<Type> nvliste = new ArrayList<>();
         // je test si v est contenu dans toute ma fonction
         if(this.contains(v) == false){
             return this;
         }
+        ArrayList<Type> nvliste = new ArrayList<>();
         // v est contenu dans ma focntion
-        Type nvreturn = getReturnType().substitute(v,t);
+        Type nvreturn = this.getReturnType().substitute(v,t);
         for(int i= 0 ; i< this.getNbArgs() ; i++){
-            nvliste.add(getArgsType(i).substitute(v,t));
+            //on ajoute dans la liste , le resultat de chaque arguments qui a etait change ou pas changé avec substitute
+            nvliste.add(this.getArgsType(i).substitute(v,t));
         }
 
         FunctionType nvfunction = new FunctionType(nvreturn , nvliste);
