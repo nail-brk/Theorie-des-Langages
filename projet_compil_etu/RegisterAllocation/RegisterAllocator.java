@@ -13,7 +13,20 @@ public class RegisterAllocator {
     private RegisterAllocator() {}
 
     public static int getColor(int reg){
-        return cfltGraph.getColor(reg) + 1;
+        if(ConflictGraph.isReserved(reg)){
+            return reg;
+        }
+        int col = cfltGraph.getColor(reg);
+        return (col == -1) ? reg : col + 1;
+    }
+
+    //Permet de ne pas perdre le label de l'instruction originale quand on insere des LD/ST avant
+    private static void addInst(ArrayList<Instruction> instructions, int index, Instruction inst, String[] pendingLabel){
+        if(pendingLabel[0] != null && !pendingLabel[0].isEmpty()){
+            inst.setLabel(pendingLabel[0]);
+            pendingLabel[0] = null;
+        }
+        instructions.add(index, inst);
     }
 
     public static Program allocate(Program program) {
@@ -24,6 +37,8 @@ public class RegisterAllocator {
         //On parcours les instruction pour modifier les registres en conséquence
         for (int i = 0; i < instructions.size(); i++) {
             Instruction instruction = instructions.remove(i);
+            String[] pendingLabel = { instruction.getLabel() };
+            instruction.setLabel("");
 
             //Pour chaque type d'instruction, on recupere les couleur des registres et on verifie qu'on ne depasse pas 28
             //Si on depasse et que le registre est lu, on le charge avant l'instruction dans des registres temporaires
@@ -34,12 +49,12 @@ public class RegisterAllocator {
                 int Sr1 = getColor(ual.getSr1());
                 int Sr2 = getColor(ual.getSr2());
                 int Dest = getColor(ual.getDest());
-                if(Sr1 > 28){
+                if(Sr1 > 28 && !ConflictGraph.isReserved(Sr1)){
                     //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                     casePile = Sr1 - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.LD, 29, 30));
+                    addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                    addInst(instructions, i++, new Mem(Mem.Op.LD, 29, 30), pendingLabel);
 
                     ual.setSr1(29);
                 }
@@ -47,12 +62,12 @@ public class RegisterAllocator {
                     ual.setSr1(Sr1);
                 }
 
-                if(Sr2 > 28){
+                if(Sr2 > 28 && !ConflictGraph.isReserved(Sr2)){
                     //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                     casePile = Sr2 - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.LD, 30, 30));
+                    addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                    addInst(instructions, i++, new Mem(Mem.Op.LD, 30, 30), pendingLabel);
 
                     ual.setSr2(30);
                 }
@@ -60,18 +75,18 @@ public class RegisterAllocator {
                     ual.setSr2(Sr2);
                 }
 
-                if(Dest > 28){
+                if(Dest > 28 && !ConflictGraph.isReserved(Dest)){
                     ual.setDest(29);
-                    instructions.add(i++, ual);
+                    addInst(instructions, i++, ual, pendingLabel);
                     //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                     casePile = Dest - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.ST, 30, 29));
+                    addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                    addInst(instructions, i++, new Mem(Mem.Op.ST, 29, 30), pendingLabel);
                 }
                 else{
                     ual.setDest(Dest);
-                    instructions.add(i++, ual);
+                    addInst(instructions, i++, ual, pendingLabel);
                 }
                 
                 
@@ -80,12 +95,12 @@ public class RegisterAllocator {
                 UALi uali = (UALi) instruction;
                 int Sr = getColor(uali.getSr());
                 int Dest = getColor(uali.getDest());
-                if(Sr > 28){
+                if(Sr > 28 && !ConflictGraph.isReserved(Sr)){
                     //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                     casePile = Sr - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.LD, 29, 30));
+                    addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                    addInst(instructions, i++, new Mem(Mem.Op.LD, 29, 30), pendingLabel);
 
                     uali.setSr(29);
                 }
@@ -93,18 +108,18 @@ public class RegisterAllocator {
                     uali.setSr(Sr);
                 }
 
-                if(Dest > 28){
+                if(Dest > 28 && !ConflictGraph.isReserved(Dest)){
                     uali.setDest(29);
-                    instructions.add(i++, uali);
+                    addInst(instructions, i++, uali, pendingLabel);
                     //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                     casePile = Dest - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.ST, 30, 29));
+                    addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                    addInst(instructions, i++, new Mem(Mem.Op.ST, 29, 30), pendingLabel);
                 }
                 else{
                     uali.setDest(Dest);
-                    instructions.add(i++, uali);
+                    addInst(instructions, i++, uali, pendingLabel);
                 }
 
             }
@@ -113,55 +128,55 @@ public class RegisterAllocator {
                 int Adr = getColor(mem.getAddress());
                 int Dest = getColor(mem.getDest());
                 //L'adresse est forcement lu, on met ce bloc dans tt les cas
-                if(Adr > 28){
+                if(Adr > 28 && !ConflictGraph.isReserved(Adr)){
                     //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                     casePile = Adr - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.LD, 29, 30));
+                    addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                    addInst(instructions, i++, new Mem(Mem.Op.LD, 29, 30), pendingLabel);
 
                     mem.setAddress(29);
                 }
                 else{
                     mem.setAddress(Adr);
                 }
-                if(Dest > 28){
+                if(Dest > 28 && !ConflictGraph.isReserved(Dest)){
                     //Si on Load, Dest est en ecriture, mais si on store, Dest en lecture, on s'adapte donc
-                    if(mem.getLabel().equals("LD")){
+                    if("LD".equals(mem.getName())){
                         mem.setDest(30);
-                        instructions.add(i++, mem);
+                        addInst(instructions, i++, mem, pendingLabel);
                         //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                         casePile = Dest - 29;
                         
-                        instructions.add(i++, new UALi(UALi.Op.ADD, 29, 31, casePile));
-                        instructions.add(i++, new Mem(Mem.Op.ST, 30, 29));
+                        addInst(instructions, i++, new UALi(UALi.Op.ADD, 29, 31, casePile), pendingLabel);
+                        addInst(instructions, i++, new Mem(Mem.Op.ST, 30, 29), pendingLabel);
                     }
                     else{
-                    //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
-                    casePile = Dest - 29;
+                        //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
+                        casePile = Dest - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.LD, 30, 30));
+                        addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                        addInst(instructions, i++, new Mem(Mem.Op.LD, 30, 30), pendingLabel);
 
-                    mem.setDest(30);
-                    instructions.add(i++, mem);
+                        mem.setDest(30);
+                        addInst(instructions, i++, mem, pendingLabel);
                     }
                 }
                 else{
                     mem.setDest(Dest);
-                    instructions.add(i++, mem);
+                    addInst(instructions, i++, mem, pendingLabel);
                 }
             }
             else if (instruction instanceof CondJump){
                 CondJump condJump = (CondJump) instruction;
                 int Sr1 = getColor(condJump.getSr1());
                 int Sr2 = getColor(condJump.getSr2());
-                if(Sr1 > 28){
+                if(Sr1 > 28 && !ConflictGraph.isReserved(Sr1)){
                     //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                     casePile = Sr1 - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.LD, 29, 30));
+                    addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                    addInst(instructions, i++, new Mem(Mem.Op.LD, 29, 30), pendingLabel);
 
                     condJump.setSr1(29);
                 }
@@ -169,12 +184,12 @@ public class RegisterAllocator {
                     condJump.setSr1(Sr1);
                 }
 
-                if(Sr2 > 28){
+                if(Sr2 > 28 && !ConflictGraph.isReserved(Sr2)){
                     //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                     casePile = Sr2 - 29;
 
-                    instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                    instructions.add(i++, new Mem(Mem.Op.LD, 30, 30));
+                    addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                    addInst(instructions, i++, new Mem(Mem.Op.LD, 30, 30), pendingLabel);
 
                     condJump.setSr2(30);
                 }
@@ -182,50 +197,50 @@ public class RegisterAllocator {
                     condJump.setSr2(Sr2);
                 }
 
-                instructions.add(i++, condJump);
+                addInst(instructions, i++, condJump, pendingLabel);
                 
             } else if (instruction instanceof IO) {
                 IO io = (IO) instruction;
                 int Adr = getColor(io.getReg());
-                if(Adr > 28){
-                    if (io.getLabel().equals("IN") || io.getLabel().equals("READ")){
+                if(Adr > 28 && !ConflictGraph.isReserved(Adr)){
+                    if ("IN".equals(io.getName()) || "READ".equals(io.getName())){
                         io.setReg(29);
-                        instructions.add(i++, io);
+                        addInst(instructions, i++, io, pendingLabel);
                         //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                         casePile = Adr - 29;
 
-                        instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                        instructions.add(i++, new Mem(Mem.Op.ST, 30, 29));
+                        addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                        addInst(instructions, i++, new Mem(Mem.Op.ST, 29, 30), pendingLabel);
                     }
                     else{
                         //La variable casePile pourrais etre modifier a l'avenir celon l'utilisation de la pile du grp2
                         casePile = Adr - 29;
 
-                        instructions.add(i++, new UALi(UALi.Op.ADD, 30, 31, casePile));
-                        instructions.add(i++, new Mem(Mem.Op.LD, 29, 30));
+                        addInst(instructions, i++, new UALi(UALi.Op.ADD, 30, 31, casePile), pendingLabel);
+                        addInst(instructions, i++, new Mem(Mem.Op.LD, 29, 30), pendingLabel);
 
                         io.setReg(29);
-                        instructions.add(i++, io);
+                        addInst(instructions, i++, io, pendingLabel);
                     }
                 }
                 else {
                     io.setReg(Adr);
-                    instructions.add(i++, io);
+                    addInst(instructions, i++, io, pendingLabel);
                 }
             } else if (instruction instanceof JumpCall) {
-                if (instruction.getLabel().equals("Call")){
+                if ("CALL".equals(instruction.getName())){
                     //TODO : Gerer les call, a voir selon l'implementation du grp2
                 }
 
-                instructions.add(i++, instruction);
+                addInst(instructions, i++, instruction, pendingLabel);
 
             } else if (instruction instanceof Ret) {
                 //TODO : Gerer les ret, a voir selon l'implementation du grp2
                 
                 
-                instructions.add(i++, instruction);
+                addInst(instructions, i++, instruction, pendingLabel);
             }else{
-                instructions.add(i++, instruction);
+                addInst(instructions, i++, instruction, pendingLabel);
             }
             
 
@@ -238,4 +253,3 @@ public class RegisterAllocator {
     
      
 }
-

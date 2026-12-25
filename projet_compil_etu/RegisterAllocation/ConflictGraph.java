@@ -22,31 +22,31 @@ public class ConflictGraph{
 
         //On rajoute tout nos registres virtuels comme sommet de notre graph
         for (int i = 0; i < instructions.size(); i++) {
-           Instruction instruction = instructions.get(i);
+            Instruction instruction = instructions.get(i);
             //Rajouter un sommet Ri a notre graphe
             if (instruction instanceof UAL){
-            UAL ual = (UAL) instruction;
-            cfltGraph.addVertex(ual.getSr1());
-            cfltGraph.addVertex(ual.getSr2());
-            cfltGraph.addVertex(ual.getDest());
+                UAL ual = (UAL) instruction;
+                addVirtualVertex(ual.getSr1());
+                addVirtualVertex(ual.getSr2());
+                addVirtualVertex(ual.getDest());
             }
             else if (instruction instanceof UALi){
                 UALi uali = (UALi) instruction;
-                cfltGraph.addVertex(uali.getSr());
-                cfltGraph.addVertex(uali.getDest());
+                addVirtualVertex(uali.getSr());
+                addVirtualVertex(uali.getDest());
             }
             else if (instruction instanceof Mem) {
                 Mem mem = (Mem) instruction;
-                cfltGraph.addVertex(mem.getAddress());
-                cfltGraph.addVertex(mem.getDest());
+                addVirtualVertex(mem.getAddress());
+                addVirtualVertex(mem.getDest());
             }
             else if (instruction instanceof CondJump){
                 CondJump condJump = (CondJump) instruction;
-                cfltGraph.addVertex(condJump.getSr1());
-                cfltGraph.addVertex(condJump.getSr2());
+                addVirtualVertex(condJump.getSr1());
+                addVirtualVertex(condJump.getSr2());
             } else if (instruction instanceof IO) {
                 IO io = (IO) instruction;
-                cfltGraph.addVertex(io.getReg());
+                addVirtualVertex(io.getReg());
             }
         }
         
@@ -57,15 +57,18 @@ public class ConflictGraph{
         for(Instruction instruction : instructions){
             //On relie par une arête chaque registre défini (kill) à tous les registres vivants en sortie (lvExits) qui sont différents de lui
             for(int Rt : killMap.get(instruction)){
+                if (isReserved(Rt)) continue;
                 for(int Rj : lvExits.get(instruction)){
-                    if(Rt != Rj){cfltGraph.addEdge(Rt, Rj);}   
+                    if(Rt != Rj && !isReserved(Rj)){cfltGraph.addEdge(Rt, Rj);}   
                 }
             }
 
-            //One relie egalement les paires de registres distincts présents en même temps dans lvEntry
+            //On relie egalement les paires de registres distincts présents en même temps dans lvEntry
             List<Integer> registres = new ArrayList<>(lvEntry.get(instruction));
             for (int i = 0; i < registres.size(); i++) {
+                if (isReserved(registres.get(i))) continue;
                 for (int j = i + 1; j < registres.size(); j++) {
+                    if (isReserved(registres.get(j))) continue;
                     cfltGraph.addEdge(registres.get(i), registres.get(j));
                 }
             }
@@ -73,6 +76,19 @@ public class ConflictGraph{
 
         //On colore le graph en utilisant la methode fournit
         cfltGraph.color(); 
+    }
+
+    /**
+     * Permet d'ignorer les registres reserves (R0 = 0, R29/R30 = spill, R31 = SP)
+     */
+    public static boolean isReserved(int reg) {
+        return reg == 0 || reg == 29 || reg == 30 || reg == 31;
+    }
+
+    private void addVirtualVertex(int reg) {
+        if (!isReserved(reg)) {
+            cfltGraph.addVertex(reg);
+        }
     }
 
     /**

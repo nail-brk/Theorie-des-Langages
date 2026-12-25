@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import org.antlr.v4.runtime.*;
 import Asm.Program;
+import RegisterAllocation.RegisterAllocator;
 
 public class Main {
     public static void main(String[] args) throws IOException {
@@ -16,6 +17,7 @@ public class Main {
         grammarTCLParser.MainContext tree = parser.main();
         CodeGenerator gen = new CodeGenerator(new HashMap<>());
         Program prog = gen.visit(tree);
+        prog = RegisterAllocator.allocate(prog);
 
         Files.writeString(Path.of("prog.asm"), prog.toString(), StandardCharsets.UTF_8);
     }
