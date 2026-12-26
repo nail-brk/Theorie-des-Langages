@@ -5,6 +5,7 @@ import org.antlr.v4.runtime.tree.AbstractParseTreeVisitor;
 
 import Type.Type;
 import Type.UnknownType;
+import Type.PrimitiveType;
 
 public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements grammarTCLVisitor<Type> {
 
@@ -22,14 +23,42 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitComparison(grammarTCLParser.ComparisonContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitComparison'");
+        //la on veut voir si on peut faire une comparaison
+        //on doit donc avoir le meme type , ou auto
+
+        Type enfantg = visit(ctx.expr(0));
+        Type enfantd = visit(ctx.expr(1));
+
+        Map<UnknownType, Type> unify_enfant = enfantg.unify(enfantd);
+
+        if(unify_enfant == null){
+            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des booléens ou auto");
+        }
+        else{
+            //return unify-enfant;
+            return null;
+        }
+
     }
 
     @Override
     public Type visitOr(grammarTCLParser.OrContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitOr'");
+        //meme choses que AND
+
+        Type enfantg = visit(ctx.expr(0));
+        Type enfantd = visit(ctx.expr(1));
+
+
+        PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+        Map<UnknownType, Type> unifyg = enfantg.unify(test);
+        Map<UnknownType, Type> unifyd = enfantd.unify(test);
+            
+        if(unifyd == null || unifyg == null){
+            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des booléens ou auto");
+        }
+        else{
+            return test;
+        }
     }
 
     @Override
@@ -70,8 +99,29 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitAnd(grammarTCLParser.AndContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitAnd'");
+        //le but: trouver le type d'un and entre deux type et savoir si les deux types sont les memes
+        //ce type doit etre un booleen ou auto car && ce fait que entre des boolees 
+
+        // on recupere le type des deux enfants de ctx
+        Type enfantg = visit(ctx.expr(0));
+        Type enfantd = visit(ctx.expr(1));
+
+        //on teste si c'est le meme type
+
+        //on test si les types sont des boolees ou auto
+        PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+        Map<UnknownType, Type> unifyg = enfantg.unify(test);
+        Map<UnknownType, Type> unifyd = enfantd.unify(test);
+            
+        //si un des deux map n'etait pas unifiable avec bool alors il a renvoyer nul
+        if(unifyd == null || unifyg == null){
+            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des booléens ou auto");
+        }
+        else{
+            //les deux types sont unfiable avec bool donc on renvoie un bool
+            return test;
+        }
+
     }
 
     @Override
