@@ -6,6 +6,9 @@ import org.antlr.v4.runtime.tree.AbstractParseTreeVisitor;
 import Type.Type;
 import Type.UnknownType;
 import Type.PrimitiveType;
+import Type.ArrayType;
+import Type.FunctionType;
+
 
 public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements grammarTCLVisitor<Type> {
 
@@ -79,8 +82,38 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitTab_access(grammarTCLParser.Tab_accessContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitTab_access'");
+        //ctx est un noeud avec un tableau et son indice t[i]
+
+        //on recupere 
+        Type tableau = visit(ctx.expr(0));
+        Type indice = visit(ctx.expr(1));
+
+        //on verifie que indice est un int
+        Type testint = new PrimitiveType(Type.Base.INT);
+        if(indice.unify(testint) == null){
+            //on a bien un t[i] qui est valide
+            //on retourne donc le type de l'indice de notre tabmeau
+            throw new UnsupportedOperationException("l'acces au tableau est impossible l'indice n'est pas un entier");
+
+        }
+        
+
+        //on verifie que tableau est un teableau
+        if(tableau instanceof ArrayType){
+            //c'est le cas donc on le transforme
+            ArrayType tab = (ArrayType) tableau;
+                //on retourne donc le type de l'indice de notre tabmeau
+                return tab.getTabType();
+
+        }
+        else if(tableau instanceof UnknownType){
+            //le tableau est de type inconnu donc la case aussi
+            return new UnknownType();
+
+        }
+        else{
+            throw new UnsupportedOperationException("l'acces au tableau est impossible car ce n'est pas un tableau");
+        }
     }
 
     @Override
@@ -162,8 +195,33 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitTab_initialization(grammarTCLParser.Tab_initializationContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitTab_initialization'");
+        //on veut trouver le types d'un noeud qui est un tab
+
+        //on regarde combien on a de elements dans notres tableau
+        if(ctx.expr().size() == 0){
+            // si on a pas d'element alors on a une liste vide, donc un liste d'element qui ne sont pas encore connus
+            ArrayType test = new ArrayType(new UnknownType()) ;
+            return test;
+
+        }
+        else{
+            //on sait que on a des elements on regarde le premier et on voit si ils sont tous du meme types
+
+            Type enfant1 = visit(ctx.expr(0));
+            for(int i=1 ; i<ctx.expr().size() ; i++){
+                //on regarde si chaque elt de la liste est le meme que le premier
+
+                Map<UnknownType, Type> unify_possible = enfant1.unify(visit(ctx.expr(i)));
+                if(unify_possible == null){
+                    // compraison/unification impossible ex un bool et un int
+                    throw new RuntimeException("Tout les elements de la liste ne sont pas les memes/unifiables");
+                }
+
+            }
+            //on renvoie le tableau avec le type du premier elt car si on est arriver ici tout les eltms sont du meme types que le premiers
+            return new ArrayType(enfant1);
+
+        }
     }
 
     @Override
