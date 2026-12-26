@@ -23,20 +23,24 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitComparison(grammarTCLParser.ComparisonContext ctx) {
-        //la on veut voir si on peut faire une comparaison
-        //on doit donc avoir le meme type , ou auto
+        //la on veut voir si on peut faire une comparaison > , < , >= et <=
+        //on doit donc avoir le meme type des int
 
         Type enfantg = visit(ctx.expr(0));
         Type enfantd = visit(ctx.expr(1));
 
-        Map<UnknownType, Type> unify_enfant = enfantg.unify(enfantd);
-
-        if(unify_enfant == null){
-            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des booléens ou auto");
+        PrimitiveType test = new PrimitiveType(Type.Base.INT) ;
+        Map<UnknownType, Type> unifyg = enfantg.unify(test);
+        Map<UnknownType, Type> unifyd = enfantd.unify(test);
+            
+        if(unifyd == null || unifyg == null){
+            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des entiers");
         }
         else{
-            //return unify-enfant;
-            return null;
+            //on sait que on compare deux int, donc on renvoie que on a un bool
+            //ce n'est pas ici que on regarde si ce bool est true ou false
+            PrimitiveType res = new PrimitiveType(Type.Base.BOOL) ;
+            return res;
         }
 
     }
@@ -138,8 +142,22 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitEquality(grammarTCLParser.EqualityContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitEquality'");
+        //on veut tester si on peut fiare == et !=
+        // possible avec deux int , deux bool , des tab et des auto
+
+        Type enfantg = visit(ctx.expr(0));
+        Type enfantd = visit(ctx.expr(1));
+
+        Map<UnknownType, Type> unify_possible = enfantg.unify(enfantd);
+            
+        if(unify_possible == null){
+            // compraison/unification impossible ex un bool et un int
+            throw new RuntimeException("la comparaison est impossible car les deux types ne sont pas unifiables");
+        }
+        else{
+            PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+            return test;
+        }
     }
 
     @Override
