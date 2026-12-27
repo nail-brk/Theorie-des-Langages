@@ -1,3 +1,5 @@
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -13,9 +15,22 @@ import Type.FunctionType;
 public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements grammarTCLVisitor<Type> {
 
     private Map<UnknownType,Type> types = new HashMap<UnknownType,Type>();
-
+    private Deque <Map<UnknownType,Type>> portees = new ArrayDeque<>();
     public Map<UnknownType, Type> getTypes() {
         return types;
+    }
+
+
+    private void unifier(Type a,Type b){
+        Map<UnknownType,Type> m = a.substituteAll(types).unify(b.substituteAll(types));
+        // On applique les substitutions déjà connues à a et b, puis on tente de les unifier ce qui résulte en une map (valeur de retour de unify)
+        if (m==null){ // Si unify renvoie null alors les types ne sont pas unifiables
+            throw new RuntimeException("Erreur de Typage.");
+        }
+        // Sinon on met à jour les types des valeurs déjà présentes avec la nouvelle substitution
+        types.replaceAll((k,v)-> v.substituteAll(m));
+        // On ajoute les nouvelles substitutions 
+        types.putAll(m);
     }
 
     @Override
@@ -163,8 +178,16 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitVariable(grammarTCLParser.VariableContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitVariable'");
+        // variable dont on doit établir le type
+        String nom = ctx.VAR().getText();
+        // pile de dictionnaire dans laquelle on stocke les variables en fonction de leur portée.
+        // on renvoie le type de la variable en parcourant de la portée la plus locale à la plus globale.
+        for (Map<String,UnknownType> portee : portees){
+            if (portee.containsKey(nom)){ 
+                return portee.get(nom);
+            }
+        }
+        throw new RuntimeException("Variable non déclarée : " +nom);
     }
 
     @Override
@@ -244,8 +267,23 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitDeclaration(grammarTCLParser.DeclarationContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitDeclaration'");
+         // Traite une déclaration : "type nom;" ou "type nom = valeur;"
+        String nom = ctx.VAR().getText();
+        //on regarde dans la portée courante si la variable est déclarée
+        if (portees.peek().containsKey(nom)){
+            throw new RuntimeException("Variable déjà déclarée.");
+        }
+        // on déclare une variable de type inconnue qui représente la variable nom
+        UnknownType ut_v = new UnknownType(ctx.VAR());
+        // la variable a le type écrit (si c'est auto, il faut le déduire)
+        unifier(ut_v, visit(ctx.type()));
+        // s'il y a une valeur, son type doit être compatible avec la variable
+        if (ctx.expr()!= null){
+            unifier(ut_v, visit(ctx.expr()));
+        }
+        // on enregistre la variable dans la portée courante
+        portees.peek().put(nom,ut_v);
+        return null;
     }
 
     @Override
