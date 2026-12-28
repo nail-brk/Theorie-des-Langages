@@ -11,11 +11,12 @@ import java.util.Set;
 
 public class ConflictGraph{
     private UnorientedGraph<Integer> cfltGraph;
+    private LV lv;
 
     public ConflictGraph(Program program){
         //On recupere le graph de controle et les LVentry/exit
         ControlGraph ctrlGraph = new ControlGraph(program);
-        LV lv = new LV(program, ctrlGraph);
+        this.lv = new LV(program, ctrlGraph);
         //On initie cfltGraph comme un graph vide
         cfltGraph = new UnorientedGraph<>();
         ArrayList<Instruction> instructions = program.getInstructions();
@@ -89,6 +90,14 @@ public class ConflictGraph{
         if (!isReserved(reg)) {
             cfltGraph.addVertex(reg);
         }
+    }
+
+    /**
+     * Getter de l'analyse de vivacite LV
+     * @return LV
+     */
+    public LV getLv() {
+        return lv;
     }
 
     /**

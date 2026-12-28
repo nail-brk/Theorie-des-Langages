@@ -1,6 +1,7 @@
 package RegisterAllocation;
 
 import java.util.ArrayList;
+import java.util.Set;
 
 import Asm.*;
 import Asm.IO;
@@ -229,15 +230,44 @@ public class RegisterAllocator {
                 }
             } else if (instruction instanceof JumpCall) {
                 if ("CALL".equals(instruction.getName())){
-                    //TODO : Gerer les call, a voir selon l'implementation du grp2
+                    //On recupere les registres vivants apres le CALL
+                    Set<Integer> liveAfter = cfltGraph.getLv().getLvExits().get(instruction);
+                    ArrayList<Integer> regsToSave = new ArrayList<>();
+
+                    if(liveAfter != null){
+                        for(int vReg : liveAfter){
+                            //On ne sauvegarde pas la valeur de retour (REG_RET_VAL = 900)
+                            if(vReg == 900) continue;
+                            int pReg = getColor(vReg);
+                            //On sauvegarde uniquement les registres physiques allouables (R1..R28), sans doublon
+                            if(!ConflictGraph.isReserved(pReg) && pReg <= 28 && !regsToSave.contains(pReg)){
+                                regsToSave.add(pReg);
+                            }
+                        }
+                    }
+
+                    //Sauvegarde caller-save avant le CALL (pile descendante sur R31)
+                    for(int pReg : regsToSave){
+                        addInst(instructions, i++, new UALi(UALi.Op.SUB, 31, 31, 1), pendingLabel);
+                        addInst(instructions, i++, new Mem(Mem.Op.ST, pReg, 31), pendingLabel);
+                    }
+
+                    //Le CALL lui-meme
+                    addInst(instructions, i++, instruction, pendingLabel);
+
+                    //Restauration apres le CALL (ordre inverse LIFO)
+                    for(int k = regsToSave.size() - 1; k >= 0; k--){
+                        int pReg = regsToSave.get(k);
+                        addInst(instructions, i++, new Mem(Mem.Op.LD, pReg, 31), pendingLabel);
+                        addInst(instructions, i++, new UALi(UALi.Op.ADD, 31, 31, 1), pendingLabel);
+                    }
+                }
+                else{
+                    addInst(instructions, i++, instruction, pendingLabel);
                 }
 
-                addInst(instructions, i++, instruction, pendingLabel);
-
             } else if (instruction instanceof Ret) {
-                //TODO : Gerer les ret, a voir selon l'implementation du grp2
-                
-                
+                //L'adresse de retour est geree nativement par le simulateur et la valeur de retour est dans R900
                 addInst(instructions, i++, instruction, pendingLabel);
             }else{
                 addInst(instructions, i++, instruction, pendingLabel);
