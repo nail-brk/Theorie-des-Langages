@@ -3,6 +3,8 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
+import javax.management.RuntimeErrorException;
+
 import org.antlr.v4.runtime.tree.AbstractParseTreeVisitor;
 
 import Type.Type;
@@ -16,6 +18,7 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     private Map<UnknownType,Type> types = new HashMap<UnknownType,Type>();
     private Deque <Map<UnknownType,Type>> portees = new ArrayDeque<>();
+    private Type retourCourant;
     public Map<UnknownType, Type> getTypes() {
         return types;
     }
@@ -292,16 +295,48 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         throw new UnsupportedOperationException("Unimplemented method 'visitPrint'");
     }
 
+    // Cherche une variable de la plus locale à la plus globale
+    private UnknownType chercher(String nom){
+        for(Map<String,UnknownType>portee : portees){
+            if (portee.containsKey(nom)){
+                return portee.get(nom);
+            }
+        }
+        throw new RuntimeException("Variable non déclarée");
+    }
+
     @Override
     public Type visitAssignment(grammarTCLParser.AssignmentContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitAssignment'");
+        // type de la variable à gauche
+        type cible = chercher(ctx.VAR().getText());
+
+        // toutes les expr sauf la dernière sont des indices
+        int dernier= ctx.expr().size()-1;
+        for(int i=0;i<dernier;i++){
+            //un indice doit être un INT
+            unifier(visit(ctx.exp()), new PrimitiveType(Type.Base.INT));
+
+            // cible doit être un tableau
+            Type elt=new UnknownType();
+            unifier(elt, new ArrayType(elt));
+            cible = element;
+        }
+        unifier(cible, visit(ctx.expr(dernier)));
+        return null;
     }
 
     @Override
     public Type visitBlock(grammarTCLParser.BlockContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitBlock'");
+        // On crée une portée pour le block
+        portees.push(new HashMap<>());
+        // pour chaque instruction dans le block
+        for (grammarTCLParser.InstrContext instruction : ctx.instr()){
+            //on verifie les types de l'instruction dans l'ordre du programme
+            visit(instruction); 
+        }
+        //on a fini de traiter le block donc on peut retirer la portée
+        portees.pop();
+        return null;
     }
 
     @Override
@@ -318,20 +353,41 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitFor(grammarTCLParser.ForContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitFor'");
+        // On crée la portee d'une FOR
+        portees.push(new HashMap<>());
+        //Initialisation
+        visit(ctx.instr(0));
+        // On vérifie si la condition est bien un booléen
+        unifier(visit(ctx.expr()),new PrimitiveType(Type.Base.BOOL));
+        // On vérifie l'incrément
+        visit(ctx.instr(1));
+        // On vérifie le corps du FOR
+        visit(ctx.instr(2));
+        // On quitte le FOR
+        portees.pop();
+        return null;
     }
 
     @Override
     public Type visitReturn(grammarTCLParser.ReturnContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitReturn'");
+        // Le type retourné doit être compatible avec le type annoncé
+        unifier(visit(ctx.expr()), retourCourant);
+        return null;
+        
     }
 
     @Override
     public Type visitCore_fct(grammarTCLParser.Core_fctContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitCore_fct'");
+        // Pour chaque instruction 
+        for (grammarTCLParser.InstrContext instruction : ctx.instr()){
+            // on vérifie le type de l'instruction
+            visit(instruction);
+        }
+        // Type de l'expression réellement retournée
+        Type retour = visit(ctx.expr());
+        //  il doit être compatible avec le type annoncé par la fonction        
+        unifier(retour, retourCourant);
+        return null;
     }
 
     @Override
@@ -342,8 +398,19 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitMain(grammarTCLParser.MainContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitMain'");
+        // on vérifie les types de chacune des fonctions, dans l'ordre du programme
+        for(grammarTCLParser.Decl_fctContext fonction : ctx.decl_fct()){
+            visit(fonction);
+        }
+        // Le type de retour attendu par le main est un type INT
+        retourCourant = new PrimitiveType(Type.Base.INT);
+        // nouvelle portée pour les variables du main
+        portees.push(new HashMap<>());
+        //on verifie les types dans le main
+        visit(ctx.core_fct());
+        // on quitte le main donc on retire la portée
+        portees.pop();
+        return null;
     }
 
     
