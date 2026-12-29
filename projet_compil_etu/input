@@ -1,4 +1,10 @@
+int add(int a, int b) {
+    return a + b;
+}
+
 int main() {
-    int x = 0;
-    return x;
+    int[] t = {10, 20};
+    t[3] = add(5, 7);
+    print(t);
+    return t[3];
 }
