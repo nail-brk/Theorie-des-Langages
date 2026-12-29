@@ -341,14 +341,44 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitIf(grammarTCLParser.IfContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitIf'");
+        //on regarde si le if est valide
+        // on a ctx.expr() condition , instr(0) l'instruction du if et instr(1) le else
+
+        //on verifie si la condition du if est bonne (un bool)
+        Type condition = visit(ctx.expr());
+        PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+        Map<UnknownType, Type> unifyif = condition.unify(test);
+
+        if(unifyif == null){
+            throw new RuntimeException("La conditions du if n'est pas un bool/ n'est pas unifiable avec un bool");
+        }
+
+        //si la condition du if est bon on verifie l'instruction du if
+        visit(ctx.instr(0));
+
+        //on test la meme chose pour le else mais on regarde deja si il y'en a un
+        if(ctx.instr().size() > 1){
+            visit(ctx.instr(1));
+        }
+
+        return null;
     }
 
     @Override
     public Type visitWhile(grammarTCLParser.WhileContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitWhile'");
+        //on verifie si la condition du while est bonne (un bool)
+        Type condition = visit(ctx.expr());
+        PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+        Map<UnknownType, Type> unifyif = condition.unify(test);
+
+        if(unifyif == null){
+            throw new RuntimeException("La conditions du while n'est pas un bool");
+        }
+
+        //puis on visite l'instruction de la boucle
+        visit(ctx.instr());
+
+        return null;
     }
 
     @Override
