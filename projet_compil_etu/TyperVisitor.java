@@ -17,7 +17,7 @@ import Type.FunctionType;
 public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements grammarTCLVisitor<Type> {
 
     private Map<UnknownType,Type> types = new HashMap<UnknownType,Type>();
-    private Deque <Map<UnknownType,Type>> portees = new ArrayDeque<>();
+    private Deque <Map<String,UnknownType>> portees = new ArrayDeque<>();
     private Type retourCourant;
     public Map<UnknownType, Type> getTypes() {
         return types;
