@@ -15,7 +15,7 @@ import Type.FunctionType;
 public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements grammarTCLVisitor<Type> {
 
     private Map<UnknownType,Type> types = new HashMap<UnknownType,Type>();
-    private Deque <Map<UnknownType,Type>> portees = new ArrayDeque<>();
+    private Deque <Map<UnknownType,Type>> portees = new ArrayDeque<>() ;
     public Map<UnknownType, Type> getTypes() {
         return types;
     }
@@ -36,7 +36,10 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
     @Override
     public Type visitNegation(grammarTCLParser.NegationContext ctx) {
         // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitNegation'");
+        Type enfant = visit(ctx.expr());
+        unifier(enfant, new PrimitiveType(Type.Base.BOOL));
+        return new PrimitiveType(Type.Base.BOOL);
+
     }
 
     @Override
@@ -85,14 +88,17 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitOpposite(grammarTCLParser.OppositeContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitOpposite'");
+        // Verifie si on peut prendre l'oppose du type
+        Type expression = visit(ctx.expr());
+        unifier(expression, new PrimitiveType(Type.Base.INT));
+        return new PrimitiveType(Type.Base.INT);
     }
 
     @Override
     public Type visitInteger(grammarTCLParser.IntegerContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitInteger'");
+        // Cette methode visite un noeud qui correspond a un nombre entier elle est doncsupposé renvoyer son type
+        // Je créer mon objet a renvoyer (PrimitiveType est une class -> new)
+        return new PrimitiveType(Type.Base.INT);
     }
 
     @Override
@@ -133,8 +139,9 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitBrackets(grammarTCLParser.BracketsContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitBrackets'");
+        // Type des parenthese rechercher donc obliger d'avoir acces au noeud enfant (il n y en a que 1)
+        // Visit nous permet de lire le type
+        return visit(ctx.expr());
     }
 
     @Override
@@ -145,8 +152,8 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitBoolean(grammarTCLParser.BooleanContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitBoolean'");
+        // Visite un noeud qui correspond a un bool
+        return new PrimitiveType(Type.Base.BOOL)
     }
 
     @Override
@@ -192,8 +199,15 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitMultiplication(grammarTCLParser.MultiplicationContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitMultiplication'");
+    
+        Type gauche = visit(ctx.expr(0));
+        Type droite = visit(ctx.expr(1));
+
+        unifier(gauche, new PrimitiveType(Type.Base.INT));
+        unifier(droite, new PrimitiveType(Type.Base.INT));
+
+        return new PrimitiveType(Type.Base.INT);
+    
     }
 
     @Override
@@ -250,19 +264,33 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
     @Override
     public Type visitAddition(grammarTCLParser.AdditionContext ctx) {
         // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitAddition'");
+        Type gauche = visit(ctx.expr(0));
+        Type droite = visit(ctx.expr(1));
+
+        unifier(gauche, new PrimitiveType(Type.Base.INT));
+        unifier(droite, new PrimitiveType(Type.Base.INT));
+        return new PrimitiveType(Type.Base.INT);
     }
 
     @Override
     public Type visitBase_type(grammarTCLParser.Base_typeContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitBase_type'");
+        // Renvoi le type (PrimitiveType, Unknown) du mot lu
+        String base = ctx.BASE_TYPE().getText();
+
+        if (base.equals("int")){
+            return new PrimitiveType(Type.Base.INT);
+        } else if (base.equals("bool")){
+            return new PrimitiveType(Type.Base.BOOL);
+        } else if (base.equals("auto")){
+            return new UnknownType();
+        } return null;
+
     }
 
     @Override
     public Type visitTab_type(grammarTCLParser.Tab_typeContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitTab_type'");
+        // ctx.type() accede a la feuille de larbre et visit va visiter tout les noeuds d'avant
+        return new ArrayType(visit(ctx.type()));
     }
 
     @Override
