@@ -146,7 +146,7 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
     @Override
     public Type visitBoolean(grammarTCLParser.BooleanContext ctx) {
         // Visite un noeud qui correspond a un bool
-        return new PrimitiveType(Type.Base.BOOL)
+        return new PrimitiveType(Type.Base.BOOL);
     }
 
     @Override
