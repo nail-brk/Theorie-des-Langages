@@ -123,12 +123,21 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
         String prevEnd = currentFunctionEndLabel;
         currentFunctionEndLabel = "end_fct_" + fname;
 
-        // Reception des parametres (hook a synchroniser avec Wail)
-        for (int i = 0; i < params.size(); i++) {
+        // Reception des parametres sur la pile (arg[k-1] au sommet SP+0, arg[0] en SP+k-1)
+        int k = params.size();
+        for (int i = 0; i < k; i++) {
             int pReg = newReg();
             varScopes.peek().put(params.get(i), pReg);
             typeScopes.peek().put(params.get(i), paramTypes.get(i));
-            body.addInstruction(new Mem(Mem.Op.LD, pReg, REG_SP));
+
+            int offset = k - 1 - i;
+            if (offset == 0) {
+                body.addInstruction(new Mem(Mem.Op.LD, pReg, REG_SP));
+            } else {
+                int addrReg = newReg();
+                body.addInstruction(new UALi(UALi.Op.ADD, addrReg, REG_SP, offset));
+                body.addInstruction(new Mem(Mem.Op.LD, pReg, addrReg));
+            }
         }
 
         for (grammarTCLParser.InstrContext ic : core.instr()) {
@@ -393,14 +402,92 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
         if (reg == null) throw new IllegalStateException("Variable non declaree : " + name);
 
         List<grammarTCLParser.ExprContext> exprs = ctx.expr();
-        grammarTCLParser.ExprContext rhs = exprs.get(exprs.size() - 1);
-        p.addInstructions(visit(rhs));
-
         if (exprs.size() == 1) {
+            p.addInstructions(visit(exprs.get(0)));
             p.addInstruction(new UAL(UAL.Op.OR, reg, lastReg, REG_ZERO));
-        } else {
-            throw new UnsupportedOperationException("Affectation tableau a completer avec la convention tas");
+            return p;
         }
+        if (exprs.size() > 2) {
+            throw new UnsupportedOperationException("Affectation multi-dimensionnelle non encore supportee");
+        }
+
+        // t[idx] = rhs avec agrandissement dynamique si idx >= len
+        p.addInstructions(visit(exprs.get(1))); // rhs
+        int valReg = newReg();
+        p.addInstruction(new UAL(UAL.Op.OR, valReg, lastReg, REG_ZERO));
+
+        p.addInstructions(visit(exprs.get(0))); // idx
+        int idxReg = newReg();
+        p.addInstruction(new UAL(UAL.Op.OR, idxReg, lastReg, REG_ZERO));
+
+        int baseReg = reg;
+        int oldLenReg = newReg();
+        p.addInstruction(new Mem(Mem.Op.LD, oldLenReg, baseReg));
+
+        String lWrite = newLabel("tab_write");
+        String lEnd = newLabel("tab_assign_end");
+
+        p.addInstruction(new CondJump(CondJump.Op.JINF, idxReg, oldLenReg, lWrite));
+
+        Program growP = new Program();
+        int newBaseReg = newReg();
+        growP.addInstruction(new UAL(UAL.Op.OR, newBaseReg, heapReg, REG_ZERO));
+
+        int newLenReg = newReg();
+        growP.addInstruction(new UALi(UALi.Op.ADD, newLenReg, idxReg, 1));
+        growP.addInstruction(new Mem(Mem.Op.ST, newLenReg, newBaseReg));
+
+        int iReg = newReg();
+        growP.addInstruction(new UALi(UALi.Op.ADD, iReg, REG_ZERO, 0));
+
+        String lCopyCond = newLabel("tab_copy_cond");
+        String lCopyEnd = newLabel("tab_copy_end");
+
+        Program copyCondP = new Program();
+        copyCondP.addInstruction(new CondJump(CondJump.Op.JIEQ, oldLenReg, iReg, lCopyEnd));
+        attachLabel(copyCondP, lCopyCond);
+        growP.addInstructions(copyCondP);
+
+        int srcAddr = newReg();
+        int dstAddr = newReg();
+        int tmpVal = newReg();
+        growP.addInstruction(new UAL(UAL.Op.ADD, srcAddr, baseReg, iReg));
+        growP.addInstruction(new UALi(UALi.Op.ADD, srcAddr, srcAddr, 1));
+        growP.addInstruction(new Mem(Mem.Op.LD, tmpVal, srcAddr));
+
+        growP.addInstruction(new UAL(UAL.Op.ADD, dstAddr, newBaseReg, iReg));
+        growP.addInstruction(new UALi(UALi.Op.ADD, dstAddr, dstAddr, 1));
+        growP.addInstruction(new Mem(Mem.Op.ST, tmpVal, dstAddr));
+
+        growP.addInstruction(new UALi(UALi.Op.ADD, iReg, iReg, 1));
+        growP.addInstruction(new JumpCall(JumpCall.Op.JMP, lCopyCond));
+
+        Program copyEndP = new Program();
+        int nextHeap = newReg();
+        copyEndP.addInstruction(new UAL(UAL.Op.ADD, nextHeap, newBaseReg, newLenReg));
+        copyEndP.addInstruction(new UALi(UALi.Op.ADD, nextHeap, nextHeap, 1));
+        copyEndP.addInstruction(new UAL(UAL.Op.OR, heapReg, nextHeap, REG_ZERO));
+        copyEndP.addInstruction(new UAL(UAL.Op.OR, reg, newBaseReg, REG_ZERO));
+        attachLabel(copyEndP, lCopyEnd);
+        growP.addInstructions(copyEndP);
+
+        p.addInstructions(growP);
+
+        Program writeP = new Program();
+        int targetBase = newReg();
+        writeP.addInstruction(new UAL(UAL.Op.OR, targetBase, reg, REG_ZERO));
+        int addrReg = newReg();
+        writeP.addInstruction(new UAL(UAL.Op.ADD, addrReg, targetBase, idxReg));
+        writeP.addInstruction(new UALi(UALi.Op.ADD, addrReg, addrReg, 1));
+        writeP.addInstruction(new Mem(Mem.Op.ST, valReg, addrReg));
+        writeP.addInstruction(new JumpCall(JumpCall.Op.JMP, lEnd));
+        attachLabel(writeP, lWrite);
+        p.addInstructions(writeP);
+
+        Program endP = new Program();
+        endP.addInstruction(new UALi(UALi.Op.ADD, REG_ZERO, REG_ZERO, 0));
+        attachLabel(endP, lEnd);
+        p.addInstructions(endP);
         return p;
     }
 
@@ -413,7 +500,36 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
 
         Type t = lookupVarType(name);
         if (t instanceof ArrayType) {
-            throw new UnsupportedOperationException("print tableau a completer");
+            int lenReg = newReg();
+            p.addInstruction(new Mem(Mem.Op.LD, lenReg, reg));
+
+            int iReg = newReg();
+            p.addInstruction(new UALi(UALi.Op.ADD, iReg, REG_ZERO, 0));
+
+            String lCond = newLabel("print_tab_cond");
+            String lEnd = newLabel("print_tab_end");
+
+            Program condP = new Program();
+            condP.addInstruction(new CondJump(CondJump.Op.JIEQ, lenReg, iReg, lEnd));
+            attachLabel(condP, lCond);
+            p.addInstructions(condP);
+
+            int addrReg = newReg();
+            p.addInstruction(new UAL(UAL.Op.ADD, addrReg, reg, iReg));
+            p.addInstruction(new UALi(UALi.Op.ADD, addrReg, addrReg, 1));
+
+            int elemReg = newReg();
+            p.addInstruction(new Mem(Mem.Op.LD, elemReg, addrReg));
+            p.addInstruction(new IO(IO.Op.PRINT, elemReg));
+
+            p.addInstruction(new UALi(UALi.Op.ADD, iReg, iReg, 1));
+            p.addInstruction(new JumpCall(JumpCall.Op.JMP, lCond));
+
+            Program endP = new Program();
+            endP.addInstruction(new UALi(UALi.Op.ADD, REG_ZERO, REG_ZERO, 0));
+            attachLabel(endP, lEnd);
+            p.addInstructions(endP);
+            return p;
         }
         p.addInstruction(new IO(IO.Op.PRINT, reg));
         return p;
@@ -520,26 +636,66 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
     public Program visitCall(grammarTCLParser.CallContext ctx) {
         Program p = new Program();
         String fname = ctx.VAR().getText();
-        for (grammarTCLParser.ExprContext arg : ctx.expr()) {
+        List<grammarTCLParser.ExprContext> args = ctx.expr();
+        for (grammarTCLParser.ExprContext arg : args) {
             p.addInstructions(visit(arg));
             p.addInstruction(new UALi(UALi.Op.SUB, REG_SP, REG_SP, 1));
-            p.addInstruction(new Mem(Mem.Op.ST, REG_SP, lastReg));
+            p.addInstruction(new Mem(Mem.Op.ST, lastReg, REG_SP));
         }
         p.addInstruction(new JumpCall(JumpCall.Op.CALL, "fct_" + fname));
         int res = newReg();
         p.addInstruction(new UAL(UAL.Op.OR, res, REG_RET_VAL, REG_ZERO));
+        if (!args.isEmpty()) {
+            p.addInstruction(new UALi(UALi.Op.ADD, REG_SP, REG_SP, args.size()));
+        }
         lastReg = res;
         return p;
     }
 
     @Override
     public Program visitTab_initialization(grammarTCLParser.Tab_initializationContext ctx) {
-        throw new UnsupportedOperationException("Tab_initialization a completer avec la convention tas");
+        Program p = new Program();
+        int n = ctx.expr().size();
+
+        int baseReg = newReg();
+        p.addInstruction(new UAL(UAL.Op.OR, baseReg, heapReg, REG_ZERO));
+
+        int lenReg = newReg();
+        p.addInstruction(new UALi(UALi.Op.ADD, lenReg, REG_ZERO, n));
+        p.addInstruction(new Mem(Mem.Op.ST, lenReg, baseReg));
+
+        int ptrReg = newReg();
+        p.addInstruction(new UAL(UAL.Op.OR, ptrReg, baseReg, REG_ZERO));
+
+        for (int i = 0; i < n; i++) {
+            p.addInstructions(visit(ctx.expr(i)));
+            int valReg = lastReg;
+            p.addInstruction(new UALi(UALi.Op.ADD, ptrReg, ptrReg, 1));
+            p.addInstruction(new Mem(Mem.Op.ST, valReg, ptrReg));
+        }
+
+        p.addInstruction(new UALi(UALi.Op.ADD, heapReg, ptrReg, 1));
+        lastReg = baseReg;
+        return p;
     }
 
     @Override
     public Program visitTab_access(grammarTCLParser.Tab_accessContext ctx) {
-        throw new UnsupportedOperationException("Tab_access a completer avec la convention tas");
+        Program p = new Program();
+        p.addInstructions(visit(ctx.expr(0)));
+        int baseReg = lastReg;
+
+        p.addInstructions(visit(ctx.expr(1)));
+        int idxReg = lastReg;
+
+        int addrReg = newReg();
+        p.addInstruction(new UAL(UAL.Op.ADD, addrReg, baseReg, idxReg));
+        p.addInstruction(new UALi(UALi.Op.ADD, addrReg, addrReg, 1));
+
+        int valReg = newReg();
+        p.addInstruction(new Mem(Mem.Op.LD, valReg, addrReg));
+        lastReg = valReg;
+        return p;
     }
 
     private Type parseTypeCtx(grammarTCLParser.TypeContext ctx) {

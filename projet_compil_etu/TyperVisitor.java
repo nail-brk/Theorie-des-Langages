@@ -3,6 +3,8 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
+import javax.management.RuntimeErrorException;
+
 import org.antlr.v4.runtime.tree.AbstractParseTreeVisitor;
 
 import Type.Type;
@@ -15,7 +17,12 @@ import Type.FunctionType;
 public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements grammarTCLVisitor<Type> {
 
     private Map<UnknownType,Type> types = new HashMap<UnknownType,Type>();
+<<<<<<< HEAD
     private Deque <Map<UnknownType,Type>> portees = new ArrayDeque<>() ;
+=======
+    private Deque <Map<String,UnknownType>> portees = new ArrayDeque<>();
+    private Type retourCourant;
+>>>>>>> 1a8972d48021fa65fd87a3a0e1ecc556ede694cc
     public Map<UnknownType, Type> getTypes() {
         return types;
     }
@@ -51,19 +58,15 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         Type enfantd = visit(ctx.expr(1));
 
         PrimitiveType test = new PrimitiveType(Type.Base.INT) ;
-        Map<UnknownType, Type> unifyg = enfantg.unify(test);
-        Map<UnknownType, Type> unifyd = enfantd.unify(test);
+        unifier(enfantg,test);
+        unifier(enfantd,test);
             
-        if(unifyd == null || unifyg == null){
-            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des entiers");
-        }
-        else{
-            //on sait que on compare deux int, donc on renvoie que on a un bool
-            //ce n'est pas ici que on regarde si ce bool est true ou false
-            PrimitiveType res = new PrimitiveType(Type.Base.BOOL) ;
-            return res;
-        }
-
+        
+        //on sait que on compare deux int, donc on renvoie que on a un bool
+        //ce n'est pas ici que on regarde si ce bool est true ou false
+        PrimitiveType res = new PrimitiveType(Type.Base.BOOL) ;
+        return res;
+        
     }
 
     @Override
@@ -75,15 +78,12 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
 
         PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
-        Map<UnknownType, Type> unifyg = enfantg.unify(test);
-        Map<UnknownType, Type> unifyd = enfantd.unify(test);
+        unifier(enfantg,test);
+        unifier(enfantd,test);
             
-        if(unifyd == null || unifyg == null){
-            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des booléens ou auto");
-        }
-        else{
-            return test;
-        }
+        
+        return test;
+        
     }
 
     @Override
@@ -111,12 +111,9 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
         //on verifie que indice est un int
         Type testint = new PrimitiveType(Type.Base.INT);
-        if(indice.unify(testint) == null){
-            //on a bien un t[i] qui est valide
-            //on retourne donc le type de l'indice de notre tabmeau
-            throw new UnsupportedOperationException("l'acces au tableau est impossible l'indice n'est pas un entier");
 
-        }
+        unifier(indice,testint);
+        //on a bien un t[i] qui est valide
         
 
         //on verifie que tableau est un teableau
@@ -169,17 +166,10 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
         //on test si les types sont des boolees ou auto
         PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
-        Map<UnknownType, Type> unifyg = enfantg.unify(test);
-        Map<UnknownType, Type> unifyd = enfantd.unify(test);
-            
-        //si un des deux map n'etait pas unifiable avec bool alors il a renvoyer nul
-        if(unifyd == null || unifyg == null){
-            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des booléens ou auto");
-        }
-        else{
-            //les deux types sont unfiable avec bool donc on renvoie un bool
-            return test;
-        }
+        unifier(enfantg,test);
+        unifier(enfantd,test);
+        
+        return test;
 
     }
 
@@ -218,16 +208,12 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         Type enfantg = visit(ctx.expr(0));
         Type enfantd = visit(ctx.expr(1));
 
-        Map<UnknownType, Type> unify_possible = enfantg.unify(enfantd);
+        unifier(enfantd,enfantg);
             
-        if(unify_possible == null){
-            // compraison/unification impossible ex un bool et un int
-            throw new RuntimeException("la comparaison est impossible car les deux types ne sont pas unifiables");
-        }
-        else{
-            PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
-            return test;
-        }
+        
+        PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+        return test;
+        
     }
 
     @Override
@@ -248,12 +234,7 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
             for(int i=1 ; i<ctx.expr().size() ; i++){
                 //on regarde si chaque elt de la liste est le meme que le premier
 
-                Map<UnknownType, Type> unify_possible = enfant1.unify(visit(ctx.expr(i)));
-                if(unify_possible == null){
-                    // compraison/unification impossible ex un bool et un int
-                    throw new RuntimeException("Tout les elements de la liste ne sont pas les memes/unifiables");
-                }
-
+                unifier(enfant1,visit(ctx.expr(i)));
             }
             //on renvoie le tableau avec le type du premier elt car si on est arriver ici tout les eltms sont du meme types que le premiers
             return new ArrayType(enfant1);
@@ -316,50 +297,136 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitPrint(grammarTCLParser.PrintContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitPrint'");
+        //pour print qq chose il faut que elle existe , on la cherche
+        chercher(ctx.VAR().getText());
+        return null;
+    }
+
+    // Cherche une variable de la plus locale à la plus globale
+    private UnknownType chercher(String nom){
+        for(Map<String,UnknownType>portee : portees){
+            if (portee.containsKey(nom)){
+                return portee.get(nom);
+            }
+        }
+        throw new RuntimeException("Variable non déclarée");
     }
 
     @Override
     public Type visitAssignment(grammarTCLParser.AssignmentContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitAssignment'");
+        // type de la variable à gauche
+        Type cible = chercher(ctx.VAR().getText());
+
+        // toutes les expr sauf la dernière sont des indices
+        int dernier= ctx.expr().size()-1;
+        for(int i=0;i<dernier;i++){
+            //un indice doit être un INT
+            unifier(visit(ctx.expr(i)), new PrimitiveType(Type.Base.INT));
+
+            // cible doit être un tableau
+            Type elt=new UnknownType();
+            unifier(cible, new ArrayType(elt));
+            cible = elt;
+        }
+        unifier(cible, visit(ctx.expr(dernier)));
+        return null;
     }
 
     @Override
     public Type visitBlock(grammarTCLParser.BlockContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitBlock'");
+        // On crée une portée pour le block
+        portees.push(new HashMap<>());
+        // pour chaque instruction dans le block
+        for (grammarTCLParser.InstrContext instruction : ctx.instr()){
+            //on verifie les types de l'instruction dans l'ordre du programme
+            visit(instruction); 
+        }
+        //on a fini de traiter le block donc on peut retirer la portée
+        portees.pop();
+        return null;
     }
 
     @Override
     public Type visitIf(grammarTCLParser.IfContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitIf'");
+        //on regarde si le if est valide
+        // on a ctx.expr() condition , instr(0) l'instruction du if et instr(1) le else
+
+        //on verifie si la condition du if est bonne (un bool)
+        Type condition = visit(ctx.expr());
+        PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+
+        unifier(condition,test);
+        //ancienne version quand on regarder pas si les type etait deja definit
+
+        //Map<UnknownType, Type> unifyif = condition.unify(test);
+        //if(unifyif == null){
+        //throw new RuntimeException("La conditions du if n'est pas un bool/ n'est pas unifiable avec un bool");
+        //}
+
+        //si la condition du if est bon on verifie l'instruction du if
+        visit(ctx.instr(0));
+
+        //on test la meme chose pour le else mais on regarde deja si il y'en a un
+        if(ctx.instr().size() > 1){
+            visit(ctx.instr(1));
+        }
+
+        return null;
     }
 
     @Override
     public Type visitWhile(grammarTCLParser.WhileContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitWhile'");
+        //on verifie si la condition du while est bonne (un bool)
+        Type condition = visit(ctx.expr());
+        PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+
+        //on regarde si c'est unifiable, si condition ou test n'est pas deha definit
+        //le but est de voir su ka condition du while est bien un bool
+        unifier(condition,test);
+
+        //puis on visite l'instruction de la boucle
+        visit(ctx.instr());
+
+        return null;
     }
 
     @Override
     public Type visitFor(grammarTCLParser.ForContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitFor'");
+        // On crée la portee d'une FOR
+        portees.push(new HashMap<>());
+        //Initialisation
+        visit(ctx.instr(0));
+        // On vérifie si la condition est bien un booléen
+        unifier(visit(ctx.expr()),new PrimitiveType(Type.Base.BOOL));
+        // On vérifie l'incrément
+        visit(ctx.instr(1));
+        // On vérifie le corps du FOR
+        visit(ctx.instr(2));
+        // On quitte le FOR
+        portees.pop();
+        return null;
     }
 
     @Override
     public Type visitReturn(grammarTCLParser.ReturnContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitReturn'");
+        // Le type retourné doit être compatible avec le type annoncé
+        unifier(visit(ctx.expr()), retourCourant);
+        return null;
+        
     }
 
     @Override
     public Type visitCore_fct(grammarTCLParser.Core_fctContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitCore_fct'");
+        // Pour chaque instruction 
+        for (grammarTCLParser.InstrContext instruction : ctx.instr()){
+            // on vérifie le type de l'instruction
+            visit(instruction);
+        }
+        // Type de l'expression réellement retournée
+        Type retour = visit(ctx.expr());
+        //  il doit être compatible avec le type annoncé par la fonction        
+        unifier(retour, retourCourant);
+        return null;
     }
 
     @Override
@@ -370,8 +437,19 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitMain(grammarTCLParser.MainContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitMain'");
+        // on vérifie les types de chacune des fonctions, dans l'ordre du programme
+        for(grammarTCLParser.Decl_fctContext fonction : ctx.decl_fct()){
+            visit(fonction);
+        }
+        // Le type de retour attendu par le main est un type INT
+        retourCourant = new PrimitiveType(Type.Base.INT);
+        // nouvelle portée pour les variables du main
+        portees.push(new HashMap<>());
+        //on verifie les types dans le main
+        visit(ctx.core_fct());
+        // on quitte le main donc on retire la portée
+        portees.pop();
+        return null;
     }
 
     
