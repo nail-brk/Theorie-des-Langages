@@ -51,19 +51,15 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         Type enfantd = visit(ctx.expr(1));
 
         PrimitiveType test = new PrimitiveType(Type.Base.INT) ;
-        Map<UnknownType, Type> unifyg = enfantg.unify(test);
-        Map<UnknownType, Type> unifyd = enfantd.unify(test);
+        unifier(enfantg,test);
+        unifier(enfantd,test);
             
-        if(unifyd == null || unifyg == null){
-            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des entiers");
-        }
-        else{
-            //on sait que on compare deux int, donc on renvoie que on a un bool
-            //ce n'est pas ici que on regarde si ce bool est true ou false
-            PrimitiveType res = new PrimitiveType(Type.Base.BOOL) ;
-            return res;
-        }
-
+        
+        //on sait que on compare deux int, donc on renvoie que on a un bool
+        //ce n'est pas ici que on regarde si ce bool est true ou false
+        PrimitiveType res = new PrimitiveType(Type.Base.BOOL) ;
+        return res;
+        
     }
 
     @Override
@@ -75,15 +71,12 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
 
         PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
-        Map<UnknownType, Type> unifyg = enfantg.unify(test);
-        Map<UnknownType, Type> unifyd = enfantd.unify(test);
+        unifier(enfantg,test);
+        unifier(enfantd,test);
             
-        if(unifyd == null || unifyg == null){
-            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des booléens ou auto");
-        }
-        else{
-            return test;
-        }
+        
+        return test;
+        
     }
 
     @Override
@@ -108,12 +101,9 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
         //on verifie que indice est un int
         Type testint = new PrimitiveType(Type.Base.INT);
-        if(indice.unify(testint) == null){
-            //on a bien un t[i] qui est valide
-            //on retourne donc le type de l'indice de notre tabmeau
-            throw new UnsupportedOperationException("l'acces au tableau est impossible l'indice n'est pas un entier");
 
-        }
+        unifier(indice,testint);
+        //on a bien un t[i] qui est valide
         
 
         //on verifie que tableau est un teableau
@@ -165,17 +155,10 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
         //on test si les types sont des boolees ou auto
         PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
-        Map<UnknownType, Type> unifyg = enfantg.unify(test);
-        Map<UnknownType, Type> unifyd = enfantd.unify(test);
-            
-        //si un des deux map n'etait pas unifiable avec bool alors il a renvoyer nul
-        if(unifyd == null || unifyg == null){
-            throw new RuntimeException("la comparaison est impossible car les types ne sont pas des booléens ou auto");
-        }
-        else{
-            //les deux types sont unfiable avec bool donc on renvoie un bool
-            return test;
-        }
+        unifier(enfantg,test);
+        unifier(enfantd,test);
+        
+        return test;
 
     }
 
@@ -207,16 +190,12 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         Type enfantg = visit(ctx.expr(0));
         Type enfantd = visit(ctx.expr(1));
 
-        Map<UnknownType, Type> unify_possible = enfantg.unify(enfantd);
+        unifier(enfantd,enfantg);
             
-        if(unify_possible == null){
-            // compraison/unification impossible ex un bool et un int
-            throw new RuntimeException("la comparaison est impossible car les deux types ne sont pas unifiables");
-        }
-        else{
-            PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
-            return test;
-        }
+        
+        PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
+        return test;
+        
     }
 
     @Override
@@ -237,12 +216,7 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
             for(int i=1 ; i<ctx.expr().size() ; i++){
                 //on regarde si chaque elt de la liste est le meme que le premier
 
-                Map<UnknownType, Type> unify_possible = enfant1.unify(visit(ctx.expr(i)));
-                if(unify_possible == null){
-                    // compraison/unification impossible ex un bool et un int
-                    throw new RuntimeException("Tout les elements de la liste ne sont pas les memes/unifiables");
-                }
-
+                unifier(enfant1,visit(ctx.expr(i)));
             }
             //on renvoie le tableau avec le type du premier elt car si on est arriver ici tout les eltms sont du meme types que le premiers
             return new ArrayType(enfant1);
@@ -291,8 +265,9 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitPrint(grammarTCLParser.PrintContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitPrint'");
+        //pour print qq chose il faut que elle existe , on la cherche
+        chercher(ctx.VAR().getText());
+        return null;
     }
 
     // Cherche une variable de la plus locale à la plus globale
@@ -347,11 +322,14 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         //on verifie si la condition du if est bonne (un bool)
         Type condition = visit(ctx.expr());
         PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
-        Map<UnknownType, Type> unifyif = condition.unify(test);
 
-        if(unifyif == null){
-            throw new RuntimeException("La conditions du if n'est pas un bool/ n'est pas unifiable avec un bool");
-        }
+        unifier(condition,test);
+        //ancienne version quand on regarder pas si les type etait deja definit
+
+        //Map<UnknownType, Type> unifyif = condition.unify(test);
+        //if(unifyif == null){
+        //throw new RuntimeException("La conditions du if n'est pas un bool/ n'est pas unifiable avec un bool");
+        //}
 
         //si la condition du if est bon on verifie l'instruction du if
         visit(ctx.instr(0));
@@ -369,11 +347,10 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         //on verifie si la condition du while est bonne (un bool)
         Type condition = visit(ctx.expr());
         PrimitiveType test = new PrimitiveType(Type.Base.BOOL) ;
-        Map<UnknownType, Type> unifyif = condition.unify(test);
 
-        if(unifyif == null){
-            throw new RuntimeException("La conditions du while n'est pas un bool");
-        }
+        //on regarde si c'est unifiable, si condition ou test n'est pas deha definit
+        //le but est de voir su ka condition du while est bien un bool
+        unifier(condition,test);
 
         //puis on visite l'instruction de la boucle
         visit(ctx.instr());
