@@ -318,7 +318,7 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
             // cible doit être un tableau
             Type elt=new UnknownType();
-            unifier(elt, new ArrayType(elt));
+            unifier(cible, new ArrayType(elt));
             cible = elt;
         }
         unifier(cible, visit(ctx.expr(dernier)));
