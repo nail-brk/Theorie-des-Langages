@@ -308,18 +308,18 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
     @Override
     public Type visitAssignment(grammarTCLParser.AssignmentContext ctx) {
         // type de la variable à gauche
-        type cible = chercher(ctx.VAR().getText());
+        Type cible = chercher(ctx.VAR().getText());
 
         // toutes les expr sauf la dernière sont des indices
         int dernier= ctx.expr().size()-1;
         for(int i=0;i<dernier;i++){
             //un indice doit être un INT
-            unifier(visit(ctx.exp()), new PrimitiveType(Type.Base.INT));
+            unifier(visit(ctx.expr(i)), new PrimitiveType(Type.Base.INT));
 
             // cible doit être un tableau
             Type elt=new UnknownType();
             unifier(elt, new ArrayType(elt));
-            cible = element;
+            cible = elt;
         }
         unifier(cible, visit(ctx.expr(dernier)));
         return null;
