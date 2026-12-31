@@ -18,7 +18,7 @@ public class Main {
 
         TyperVisitor typer = new TyperVisitor();
         typer.visit(tree);
-        CodeGenerator gen = new CodeGenerator(new HashMap<>());
+        CodeGenerator gen = new CodeGenerator(typer.getTypes());
         Program prog = gen.visit(tree);
         Program allocated = RegisterAllocator.allocate(prog);
 
