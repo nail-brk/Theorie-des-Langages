@@ -495,12 +495,12 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
                 throw new RuntimeException("Paramètre en double");
             }
             // On crée une variable de type inconnue associé au paramètre
-            UnknownType inconnue = new UnknownType(ctx.VAR(1));
+            UnknownType inconnue = new UnknownType(ctx.VAR(i));
             //on l'unifie avec le type déclaré dans la signature
             unifier(inconnue,visit(ctx.type(i)));
             //On enregistre dans la portée locale et dans la signature
             portees.peek().put(param,inconnue);
-            paramètres.add(inconnue);
+            parametres.add(inconnue);
         }
         // On enregistre d'abord la fonction pour permettre la récursivité
         fonctions.put(nom,new FunctionType(retourCourant, parametres));
