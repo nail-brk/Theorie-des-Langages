@@ -1,4 +1,5 @@
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
@@ -19,6 +20,8 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
     private Map<UnknownType,Type> types = new HashMap<UnknownType,Type>();
     private Deque <Map<String,UnknownType>> portees = new ArrayDeque<>();
     private Type retourCourant;
+    private String fonctionCourante;
+    private Map<String, FunctionType> fonctions = new HashMap<>();
     public Map<UnknownType, Type> getTypes() {
         return types;
     }
@@ -139,8 +142,51 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitCall(grammarTCLParser.CallContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitCall'");
+        // on récupère le nom de la fonction appelée
+        String nom = ctx.VAR().getText();
+        // on regarde si la fonction est déclarée
+        FunctionType fonction = fonctions.get(nom);
+        if (fonction == null) {
+            throw new RuntimeException("Fonction non déclarée : " + nom);
+        }
+        // on vérifie qu'il y a le bon nombre d'arguments
+        if (ctx.expr().size() != fonction.getNbArgs()) {
+            throw new RuntimeException("Mauvais nombre d'arguments : " + nom);
+        }
+        // on garde en mémoire les inconnues qu'on a déjà copiées
+        Map<UnknownType, Type> neuves = new HashMap<>();
+        // on regarde si la fonction est récursive
+        boolean recursif = nom.equals(fonctionCourante);
+        // pour chaque argument de l'appel
+        for (int i = 0; i < fonction.getNbArgs(); i++) {
+            // on récupère le type du paramètre correspondant
+            Type parametre = fonction.getArgsType(i);
+            // si ce n'est pas récursif, on travaille sur une copie du type
+            if (!recursif) {
+                parametre = copier(parametre.substituteAll(types), neuves);
+            }
+            // on unifie le type du paramètre avec celui de l'argument
+            unifier(parametre, visit(ctx.expr(i)));
+        }
+        // on fait la même chose pour le type de retour
+        Type retour = fonction.getReturnType();
+        if (!recursif) {
+            retour = copier(retour.substituteAll(types), neuves);
+        }
+        return retour;
+    }
+
+    private Type copier(Type t, Map<UnknownType, Type> neuves) {
+        // si c'est une inconnue, on la remplace par une nouvelle
+        if (t instanceof UnknownType) {
+            return neuves.computeIfAbsent((UnknownType) t, k -> new UnknownType());
+        }
+        // si c'est un tableau, on copie le type de ses éléments
+        if (t instanceof ArrayType) {
+            return new ArrayType(copier(((ArrayType) t).getTabType(), neuves));
+        }
+        // sinon c'est int ou bool, on ne change rien
+        return t;
     }
 
     @Override
@@ -427,8 +473,44 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
 
     @Override
     public Type visitDecl_fct(grammarTCLParser.Decl_fctContext ctx) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'visitDecl_fct'");
+        // On récupère le nom de la fonction
+        String nom= ctx.VAR(0).getText();
+        // on vérifie si la fonction a déjà été déclarée
+        if (fonctions.containsKey(nom)){
+            throw new RuntimeException("Fonction déjà déclarée");
+        }
+        // type de retour annoncé
+        retourCourant = visit(ctx.type(0));
+
+        // On crée une portée commune pour les paramètres et le corps 
+        portees.push(new HashMap<>());
+
+        
+        ArrayList<Type> parametres = new ArrayList<>();
+        // les paramètres commencent à l'indice 1
+        for (int i=1; i<ctx.VAR().size(); i++){
+            // On recupère le nom du paramètre
+            String param= ctx.VAR(i).getText();
+            if (portees.peek().containsKey(param)){
+                throw new RuntimeException("Paramètre en double");
+            }
+            // On crée une variable de type inconnue associé au paramètre
+            UnknownType inconnue = new UnknownType(ctx.VAR(1));
+            //on l'unifie avec le type déclaré dans la signature
+            unifier(inconnue,visit(ctx.type(i)));
+            //On enregistre dans la portée locale et dans la signature
+            portees.peek().put(param,inconnue);
+            paramètres.add(inconnue);
+        }
+        // On enregistre d'abord la fonction pour permettre la récursivité
+        fonctions.put(nom,new FunctionType(retourCourant, parametres));
+        
+        // on vérifie le typage du corps de la fonction
+        fonctionCourante = nom;
+        visit(ctx.core_fct());
+        fonctionCourante = null;
+        portees.pop();
+        return null;
     }
 
     @Override
