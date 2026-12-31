@@ -105,6 +105,8 @@ def decodeIMM(I):
 
 REG = []
 for i in range(32):
+    if i == 1:
+        REG.append(0)
     REG.append(random.randint(0,1000))
 
 def decodeREG(R):

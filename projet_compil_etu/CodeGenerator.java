@@ -75,6 +75,8 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
         pushScope();
 
         heapReg = newReg();
+
+        prog.addInstruction(new UALi(UALi.Op.ADD, REG_ZERO, REG_ZERO, 0));
         prog.addInstruction(new UALi(UALi.Op.ADD, REG_SP, REG_ZERO, 65535));
         prog.addInstruction(new UALi(UALi.Op.ADD, heapReg, REG_ZERO, 1));
         prog.addInstruction(new JumpCall(JumpCall.Op.JMP, "fct_main"));
@@ -257,17 +259,83 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
         return emitBinaryUAL(op, ctx.expr(0), ctx.expr(1));
     }
 
-    private Program emitBinaryUAL(UAL.Op op, grammarTCLParser.ExprContext lhs, grammarTCLParser.ExprContext rhs) {
-        Program p = new Program();
-        p.addInstructions(visit(lhs));
-        int rLeft = lastReg;
-        p.addInstructions(visit(rhs));
-        int rRight = lastReg;
-        int dest = newReg();
-        p.addInstruction(new UAL(op, dest, rLeft, rRight));
+  private Program emitBinaryUAL(
+        UAL.Op op,
+        grammarTCLParser.ExprContext lhs,
+        grammarTCLParser.ExprContext rhs) {
+
+    Program p = new Program();
+
+    // Calcul de la partie gauche
+    p.addInstructions(visit(lhs));
+    int rLeft = lastReg;
+
+    // Sauvegarde de la partie gauche
+    p.addInstruction(new UALi(UALi.Op.SUB, REG_SP, REG_SP, 1));
+    p.addInstruction(new Mem(Mem.Op.ST, rLeft, REG_SP));
+
+    // Calcul de la partie droite
+    p.addInstructions(visit(rhs));
+    int rRight = lastReg;
+
+    // Récupération de la partie gauche
+    int rLeftSaved = newReg();
+    p.addInstruction(new Mem(Mem.Op.LD, rLeftSaved, REG_SP));
+    p.addInstruction(new UALi(UALi.Op.ADD, REG_SP, REG_SP, 1));
+
+    int dest = newReg();
+
+    if (op != UAL.Op.MOD) {
+        p.addInstruction(new UAL(op, dest, rLeftSaved, rRight));
         lastReg = dest;
         return p;
     }
+
+    // Calcul du modulo
+    p.addInstruction(new UAL(UAL.Op.MOD, dest, rLeftSaved, rRight));
+
+    // Si le dividende est positif ou nul, garder le résultat
+    String lEnd = newLabel("mod_end");
+    p.addInstruction(new UALi(UALi.Op.ADD, REG_ZERO, REG_ZERO, 0));
+    p.addInstruction(new CondJump(
+        CondJump.Op.JIEQ, REG_ZERO, rLeftSaved, lEnd
+    ));
+
+    // Si le reste est nul, garder zéro
+    p.addInstruction(new CondJump(
+        CondJump.Op.JEQU, dest, REG_ZERO, lEnd
+    ));
+
+    // Calculer |diviseur|
+    int absDivisor = newReg();
+    String lPositive = newLabel("mod_div_positive");
+    String lAbsEnd = newLabel("mod_abs_end");
+
+    p.addInstruction(new CondJump(
+        CondJump.Op.JINF, rRight, REG_ZERO, lPositive
+    ));
+    p.addInstruction(new UAL(UAL.Op.SUB, absDivisor, rRight, REG_ZERO));
+    p.addInstruction(new JumpCall(JumpCall.Op.JMP, lAbsEnd));
+
+    Program positive = new Program();
+    positive.addInstruction(new UAL(UAL.Op.OR, absDivisor, rRight, REG_ZERO));
+    attachLabel(positive, lPositive);
+    p.addInstructions(positive);
+
+    Program absEnd = new Program();
+    attachLabel(absEnd, lAbsEnd);
+    p.addInstructions(absEnd);
+
+    // Correction du reste
+    p.addInstruction(new UAL(UAL.Op.SUB, dest, dest, absDivisor));
+
+    Program end = new Program();
+    attachLabel(end, lEnd);
+    p.addInstructions(end);
+
+    lastReg = dest;
+    return p;
+}
 
     // --- Comparaisons & logique (resultat 0/1) ---
 
@@ -444,8 +512,8 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
         String lCopyEnd = newLabel("tab_copy_end");
 
         Program copyCondP = new Program();
-        copyCondP.addInstruction(new CondJump(CondJump.Op.JIEQ, oldLenReg, iReg, lCopyEnd));
         attachLabel(copyCondP, lCopyCond);
+        copyCondP.addInstruction(new CondJump(CondJump.Op.JIEQ, oldLenReg, iReg, lCopyEnd));
         growP.addInstructions(copyCondP);
 
         int srcAddr = newReg();
@@ -463,12 +531,43 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
         growP.addInstruction(new JumpCall(JumpCall.Op.JMP, lCopyCond));
 
         Program copyEndP = new Program();
+        attachLabel(copyEndP, lCopyEnd);
+
+        // Initialiser les cases intermédiaires à 0
+        int zeroReg = newReg();
+        copyEndP.addInstruction(new UALi(UALi.Op.ADD, zeroReg, REG_ZERO, 0));
+
+        int zeroIndex = newReg();
+        copyEndP.addInstruction(new UAL(UAL.Op.OR, zeroIndex, oldLenReg, REG_ZERO));
+
+        String lZeroCond = newLabel("tab_zero_cond");
+        String lZeroEnd = newLabel("tab_zero_end");
+
+        Program zeroCondP = new Program();
+        attachLabel(zeroCondP, lZeroCond);
+        zeroCondP.addInstruction(new CondJump(CondJump.Op.JSEQ, zeroIndex, idxReg, lZeroEnd));
+        copyEndP.addInstructions(zeroCondP);
+
+        int zeroAddr = newReg();
+        copyEndP.addInstruction(new UAL(UAL.Op.ADD, zeroAddr, newBaseReg, zeroIndex));
+        copyEndP.addInstruction(new UALi(UALi.Op.ADD, zeroAddr, zeroAddr, 1));
+        copyEndP.addInstruction(new Mem(Mem.Op.ST, zeroReg, zeroAddr));
+
+        copyEndP.addInstruction(new UALi(UALi.Op.ADD, zeroIndex, zeroIndex, 1));
+        copyEndP.addInstruction(new JumpCall(JumpCall.Op.JMP, lZeroCond));
+
+        Program zeroEndP = new Program();
+        zeroEndP.addInstruction(new UALi(UALi.Op.ADD, REG_ZERO, REG_ZERO, 0));
+        attachLabel(zeroEndP, lZeroEnd);
+        copyEndP.addInstructions(zeroEndP);
+
+
         int nextHeap = newReg();
         copyEndP.addInstruction(new UAL(UAL.Op.ADD, nextHeap, newBaseReg, newLenReg));
         copyEndP.addInstruction(new UALi(UALi.Op.ADD, nextHeap, nextHeap, 1));
         copyEndP.addInstruction(new UAL(UAL.Op.OR, heapReg, nextHeap, REG_ZERO));
         copyEndP.addInstruction(new UAL(UAL.Op.OR, reg, newBaseReg, REG_ZERO));
-        attachLabel(copyEndP, lCopyEnd);
+
         growP.addInstructions(copyEndP);
 
         p.addInstructions(growP);
@@ -491,49 +590,95 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
         return p;
     }
 
-    @Override
-    public Program visitPrint(grammarTCLParser.PrintContext ctx) {
-        Program p = new Program();
-        String name = ctx.VAR().getText();
-        Integer reg = lookupVarReg(name);
-        if (reg == null) throw new IllegalStateException("Variable non declaree : " + name);
+   @Override
+public Program visitPrint(grammarTCLParser.PrintContext ctx) {
+    Program p = new Program();
 
-        Type t = lookupVarType(name);
-        if (t instanceof ArrayType) {
-            int lenReg = newReg();
-            p.addInstruction(new Mem(Mem.Op.LD, lenReg, reg));
+    String name = ctx.VAR().getText();
+    Integer reg = lookupVarReg(name);
 
-            int iReg = newReg();
-            p.addInstruction(new UALi(UALi.Op.ADD, iReg, REG_ZERO, 0));
-
-            String lCond = newLabel("print_tab_cond");
-            String lEnd = newLabel("print_tab_end");
-
-            Program condP = new Program();
-            condP.addInstruction(new CondJump(CondJump.Op.JIEQ, lenReg, iReg, lEnd));
-            attachLabel(condP, lCond);
-            p.addInstructions(condP);
-
-            int addrReg = newReg();
-            p.addInstruction(new UAL(UAL.Op.ADD, addrReg, reg, iReg));
-            p.addInstruction(new UALi(UALi.Op.ADD, addrReg, addrReg, 1));
-
-            int elemReg = newReg();
-            p.addInstruction(new Mem(Mem.Op.LD, elemReg, addrReg));
-            p.addInstruction(new IO(IO.Op.PRINT, elemReg));
-
-            p.addInstruction(new UALi(UALi.Op.ADD, iReg, iReg, 1));
-            p.addInstruction(new JumpCall(JumpCall.Op.JMP, lCond));
-
-            Program endP = new Program();
-            endP.addInstruction(new UALi(UALi.Op.ADD, REG_ZERO, REG_ZERO, 0));
-            attachLabel(endP, lEnd);
-            p.addInstructions(endP);
-            return p;
-        }
-        p.addInstruction(new IO(IO.Op.PRINT, reg));
-        return p;
+    if (reg == null) {
+        throw new IllegalStateException("Variable non declaree : " + name);
     }
+
+    Type t = lookupVarType(name);
+
+    if (t instanceof ArrayType) {
+        emitPrintArray(p, reg, (ArrayType) t);
+    } else {
+        p.addInstruction(new Asm.IO(Asm.IO.Op.PRINT, reg));
+    }
+
+    return p;
+}
+
+private void emitPrintArray(Program p, int baseReg, ArrayType arrayType) {
+
+    int lenReg = newReg();
+    p.addInstruction(new Mem(Mem.Op.LD, lenReg, baseReg));
+
+    int iReg = newReg();
+    p.addInstruction(new UALi(UALi.Op.ADD, iReg, REG_ZERO, 0));
+
+    int charReg = newReg();
+    p.addInstruction(new UALi(UALi.Op.ADD, charReg, REG_ZERO, 91));
+    p.addInstruction(new Asm.IO(Asm.IO.Op.OUT, charReg));
+
+    String lCond = newLabel("print_tab_cond");
+    String lEnd = newLabel("print_tab_end");
+    String lNoComma = newLabel("print_tab_no_comma");
+
+    Program condP = new Program();
+    attachLabel(condP, lCond);
+    condP.addInstruction(
+        new CondJump(CondJump.Op.JIEQ, lenReg, iReg, lEnd)
+    );
+    p.addInstructions(condP);
+
+    p.addInstruction(
+        new CondJump(CondJump.Op.JIEQ, iReg, REG_ZERO, lNoComma)
+    );
+
+    int commaReg = newReg();
+    p.addInstruction(new UALi(UALi.Op.ADD, commaReg, REG_ZERO, 44));
+    p.addInstruction(new Asm.IO(Asm.IO.Op.OUT, commaReg));
+
+    int spaceReg = newReg();
+    p.addInstruction(new UALi(UALi.Op.ADD, spaceReg, REG_ZERO, 32));
+    p.addInstruction(new Asm.IO(Asm.IO.Op.OUT, spaceReg));
+
+    Program noCommaP = new Program();
+    attachLabel(noCommaP, lNoComma);
+    p.addInstructions(noCommaP);
+
+    int addrReg = newReg();
+    p.addInstruction(new UAL(UAL.Op.ADD, addrReg, baseReg, iReg));
+    p.addInstruction(new UALi(UALi.Op.ADD, addrReg, addrReg, 1));
+
+    int elemReg = newReg();
+    p.addInstruction(new Mem(Mem.Op.LD, elemReg, addrReg));
+
+    // Si les éléments sont des tableaux, afficher récursivement.
+    Type elemType = arrayType.getTabType();
+
+    if (elemType instanceof ArrayType) {
+        emitPrintArray(p, elemReg, (ArrayType) elemType);
+    } else {
+        p.addInstruction(new Asm.IO(Asm.IO.Op.PRINT, elemReg));
+    }
+
+    p.addInstruction(new UALi(UALi.Op.ADD, iReg, iReg, 1));
+    p.addInstruction(new JumpCall(JumpCall.Op.JMP, lCond));
+
+    Program endP = new Program();
+    attachLabel(endP, lEnd);
+
+    int closeReg = newReg();
+    endP.addInstruction(new UALi(UALi.Op.ADD, closeReg, REG_ZERO, 93));
+    endP.addInstruction(new Asm.IO(Asm.IO.Op.OUT, closeReg));
+
+    p.addInstructions(endP);
+}
 
     @Override
     public Program visitBlock(grammarTCLParser.BlockContext ctx) {
@@ -653,31 +798,35 @@ public class CodeGenerator extends AbstractParseTreeVisitor<Program> implements 
     }
 
     @Override
-    public Program visitTab_initialization(grammarTCLParser.Tab_initializationContext ctx) {
-        Program p = new Program();
-        int n = ctx.expr().size();
+public Program visitTab_initialization(grammarTCLParser.Tab_initializationContext ctx) {
+    Program p = new Program();
+    int n = ctx.expr().size();
 
-        int baseReg = newReg();
-        p.addInstruction(new UAL(UAL.Op.OR, baseReg, heapReg, REG_ZERO));
+    int baseReg = newReg();
+    p.addInstruction(new UAL(UAL.Op.OR, baseReg, heapReg, REG_ZERO));
 
-        int lenReg = newReg();
-        p.addInstruction(new UALi(UALi.Op.ADD, lenReg, REG_ZERO, n));
-        p.addInstruction(new Mem(Mem.Op.ST, lenReg, baseReg));
+    // Stockage de la taille
+    int lenReg = newReg();
+    p.addInstruction(new UALi(UALi.Op.ADD, lenReg, REG_ZERO, n));
+    p.addInstruction(new Mem(Mem.Op.ST, lenReg, baseReg));
 
-        int ptrReg = newReg();
-        p.addInstruction(new UAL(UAL.Op.OR, ptrReg, baseReg, REG_ZERO));
+    // Réserver toute la place du tableau avant de créer ses éléments
+    p.addInstruction(new UALi(UALi.Op.ADD, heapReg, heapReg, n + 1));
 
-        for (int i = 0; i < n; i++) {
-            p.addInstructions(visit(ctx.expr(i)));
-            int valReg = lastReg;
-            p.addInstruction(new UALi(UALi.Op.ADD, ptrReg, ptrReg, 1));
-            p.addInstruction(new Mem(Mem.Op.ST, valReg, ptrReg));
-        }
+    int ptrReg = newReg();
+    p.addInstruction(new UAL(UAL.Op.OR, ptrReg, baseReg, REG_ZERO));
 
-        p.addInstruction(new UALi(UALi.Op.ADD, heapReg, ptrReg, 1));
-        lastReg = baseReg;
-        return p;
+    for (int i = 0; i < n; i++) {
+        p.addInstructions(visit(ctx.expr(i)));
+        int valReg = lastReg;
+
+        p.addInstruction(new UALi(UALi.Op.ADD, ptrReg, ptrReg, 1));
+        p.addInstruction(new Mem(Mem.Op.ST, valReg, ptrReg));
     }
+
+    lastReg = baseReg;
+    return p;
+}
 
     @Override
     public Program visitTab_access(grammarTCLParser.Tab_accessContext ctx) {
