@@ -15,6 +15,9 @@ public class Main {
         grammarTCLParser parser = new grammarTCLParser(tokens);
 
         grammarTCLParser.MainContext tree = parser.main();
+
+        TyperVisitor typer = new TyperVisitor();
+        typer.visit(tree);
         CodeGenerator gen = new CodeGenerator(new HashMap<>());
         Program prog = gen.visit(tree);
         Program allocated = RegisterAllocator.allocate(prog);
