@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Set;
 
 import Asm.*;
-import Asm.IO;
 
 
 public class RegisterAllocator {
@@ -252,8 +251,25 @@ public class RegisterAllocator {
                         addInst(instructions, i++, new Mem(Mem.Op.ST, pReg, 31), pendingLabel);
                     }
 
+                    //Les sauvegardes recouvrent les arguments : on les recopie au sommet de pile
+                    int nbArgs = ((JumpCall) instruction).getNbArgs();
+                    int nbCopies = regsToSave.isEmpty() ? 0 : nbArgs;
+                    for(int a = 0; a < nbCopies; a++){
+                        //L'offset est constant car la pile grandit d'une case a chaque copie
+                        addInst(instructions, i++, new UALi(UALi.Op.ADD, 29, 31, regsToSave.size() + nbArgs - 1), pendingLabel);
+                        addInst(instructions, i++, new Mem(Mem.Op.LD, 29, 29), pendingLabel);
+                        addInst(instructions, i++, new UALi(UALi.Op.SUB, 31, 31, 1), pendingLabel);
+                        addInst(instructions, i++, new Mem(Mem.Op.ST, 29, 31), pendingLabel);
+                    }
+
                     //Le CALL lui-meme
                     addInst(instructions, i++, instruction, pendingLabel);
+
+                     //On depile les copies des arguments avant de restaurer
+                    if(nbCopies > 0){
+                        addInst(instructions, i++, new UALi(UALi.Op.ADD, 31, 31, nbCopies), pendingLabel);
+                    }
+
 
                     //Restauration apres le CALL (ordre inverse LIFO)
                     for(int k = regsToSave.size() - 1; k >= 0; k--){
