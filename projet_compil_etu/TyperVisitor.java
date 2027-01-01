@@ -115,6 +115,7 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         //on a bien un t[i] qui est valide
         
 
+
         //on verifie que tableau est un teableau
         if(tableau instanceof ArrayType){
             //c'est le cas donc on le transforme
@@ -125,7 +126,11 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
         }
         else if(tableau instanceof UnknownType){
             //le tableau est de type inconnu donc la case aussi
-            return new UnknownType();
+            //on unifie avec une case inconnu pour mettre en memoire que tableau est un tableau
+            UnknownType lacasedutab = new UnknownType();
+            Type tableaudeinconnu = new ArrayType(lacasedutab);
+            unifier(tableau, tableaudeinconnu);
+            return lacasedutab;
 
         }
         else{
