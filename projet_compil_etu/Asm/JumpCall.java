@@ -2,6 +2,10 @@ package Asm;
 public class JumpCall extends Instruction{
     public static enum Op { JMP, CALL };
     private String address;
+    private int nbArgs = 0;
+
+    public int getNbArgs() { return nbArgs; }
+    public void setNbArgs(int n) { this.nbArgs = n; }
 
     /**
      * Getter de l'adresse de saut
