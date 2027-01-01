@@ -787,7 +787,9 @@ private void emitPrintArray(Program p, int baseReg, ArrayType arrayType) {
             p.addInstruction(new UALi(UALi.Op.SUB, REG_SP, REG_SP, 1));
             p.addInstruction(new Mem(Mem.Op.ST, lastReg, REG_SP));
         }
-        p.addInstruction(new JumpCall(JumpCall.Op.CALL, "fct_" + fname));
+        JumpCall call = new JumpCall(JumpCall.Op.CALL, "fct_" + fname);
+        call.setNbArgs(args.size());
+        p.addInstruction(call);
         int res = newReg();
         p.addInstruction(new UAL(UAL.Op.OR, res, REG_RET_VAL, REG_ZERO));
         if (!args.isEmpty()) {
