@@ -129,7 +129,7 @@ public class TyperVisitor extends AbstractParseTreeVisitor<Type> implements gram
             //on unifie avec une case inconnu pour mettre en memoire que tableau est un tableau
             UnknownType lacasedutab = new UnknownType();
             Type tableaudeinconnu = new ArrayType(lacasedutab);
-            unifier(tableau, tableaudeinconnu);
+            unifier(tableau, tableaudeinconnu) ;
             return lacasedutab;
 
         }
